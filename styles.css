@@ -106,7 +106,7 @@ p { margin: 0; }
 }
 .brand:hover { background: rgba(243, 245, 248, 0.08); }
 .brand-icon { width: 36px; height: 36px; border-radius: 9px; flex: none; display: block; }
-.home-bar .home-icon { margin-right: auto; }
+.home-bar .home-brand { margin-right: auto; display: flex; align-items: center; gap: 12px; color: var(--on-bar); }
 .topbar .save-status { color: var(--on-bar-sub); }
 .topbar .btn.ghost { background: #fff; color: var(--text); border-color: #fff; }
 .topbar .btn.ghost:hover { background: var(--accent-soft); border-color: var(--accent-soft); }

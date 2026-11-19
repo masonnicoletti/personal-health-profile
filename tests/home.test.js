@@ -33,6 +33,7 @@ const clickText = (p, sel, text) =>
     return { loaded: i.complete && i.naturalWidth > 0, left: r.left - bar.left < 40 };
   });
   ok(icon.loaded && icon.left, 'home bar shows the icon at the top left');
+  ok((await page.$eval('#homeView .topbar .brand-title', (e) => e.textContent)) === 'Personal Health Profile', 'with the name beside it');
 
   await page.click('#homePrimary');
   ok((await vis(page, '#formView')) && (await page.$eval('#tourDialog', (d) => d.open)), 'Get Started opens the form, then the tutorial on top of it');
