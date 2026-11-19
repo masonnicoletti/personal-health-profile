@@ -17,6 +17,8 @@ const clickText = (p, sel, text) =>
 (async () => {
   const browser = await puppeteer.launch({ executablePath: CHROME, headless: true });
   const page = await browser.newPage();
+  // These tests cover the Profile and the device-only Health Log: accounts off
+  await page.evaluateOnNewDocument(() => (window.PHP_CONFIG = { supabaseUrl: '', supabaseAnonKey: '' }));
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));

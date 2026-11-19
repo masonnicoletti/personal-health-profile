@@ -5,15 +5,15 @@ The Health Log keeps working as a device-only preview until these steps are done
 ## 1. Create the project
 
 1. Sign up at [supabase.com](https://supabase.com) and create a new project (the free plan is fine). Pick a region near your users and save the database password somewhere safe. The app never uses it.
-2. Open **Project Settings → API** and copy:
-   - **Project URL** (looks like `https://abcd1234.supabase.co`)
-   - **anon public** key
+2. Copy two things:
+   - **Project URL**, e.g. `https://abcdefghijklmnop.supabase.co`. It is under **Project Settings → Data API**, or behind the **Connect** button at the top of the project page. Or build it from the project ID in the dashboard's address bar (`supabase.com/dashboard/project/<project-id>`) as `https://<project-id>.supabase.co`.
+   - **Publishable key** (starts with `sb_publishable_`) from **Project Settings → API Keys**. Older projects can use the `anon` key under **Legacy API keys** instead.
 
-   Both are meant to be public. They go in `js/config.js` (`supabaseUrl`, `supabaseAnonKey`). Never put the **service_role** key in the app.
+   Both are meant to be public. They go in `js/config.js` (`supabaseUrl`, `supabaseAnonKey`). Never put a **secret** or **service_role** key in the app.
 
 ## 2. Create the tables
 
-Open **SQL Editor → New query**, paste all of [`migrations/0001_health_log.sql`](migrations/0001_health_log.sql), and click **Run**. It is safe to run again.
+Open **SQL Editor → New query**, paste all of [`migrations/0001_health_log.sql`](migrations/0001_health_log.sql), and click **Run**. Then do the same with [`migrations/0002_grants.sql`](migrations/0002_grants.sql), which lets signed-in accounts use the tables. Both are safe to run again.
 
 ## 3. Sign-in settings
 
@@ -30,7 +30,20 @@ Under **Authentication**:
 
 ## 4. Email, before inviting people
 
-Supabase's built-in email only sends a few messages an hour, which is fine for your own testing but not for real users. Under **Authentication → Emails → SMTP Settings**, connect a sender such as [Resend](https://resend.com) (free tier). Then edit the **Confirm signup** and **Reset password** templates if you want friendlier wording.
+Account emails (confirm your address, reset your password) go out through Supabase's built-in sender until this is set up. That sender allows only **2 emails an hour for the whole project**, which is enough for you to test alone but not for testers. Fix it by sending through an email service. [Brevo](https://www.brevo.com) suits this app because it can send from an email address you already have, without owning a domain. Its free plan covers 300 emails a day.
+
+1. **Brevo:** create a free account.
+2. **Brevo → Senders, Domains & Dedicated IPs → Senders → Add a sender:** enter the address the emails should come from (for example your own email) and confirm it from the message Brevo sends.
+3. **Brevo → SMTP & API → SMTP tab:** note the server (`smtp-relay.brevo.com`), the port (`587`) and the login, then click **Generate a new SMTP key** and copy it. It is shown only once.
+4. **Supabase → Authentication → Emails → SMTP Settings** (older dashboards: **Project Settings → Authentication → SMTP Settings**): turn on **Enable custom SMTP** and fill in:
+   - Sender email: the address you confirmed in step 2
+   - Sender name: `Health Log`
+   - Host: `smtp-relay.brevo.com`, Port: `587`
+   - Username: the Brevo SMTP login; Password: the SMTP key
+5. **Supabase → Authentication → Rate Limits:** raise "emails per hour" to suit (30 is a good start).
+6. Optional: **Authentication → Emails → Templates** to reword the "Confirm signup" and "Reset password" emails.
+
+Mail sent from a Gmail or university address through a service can land in spam. If testers don't see the emails, ask them to check spam. A domain of your own, verified in Brevo, fixes this later.
 
 ## How the data is protected
 

@@ -6,8 +6,8 @@
 (function () {
   const PHP = (window.PHP = window.PHP || {});
   PHP.config = {
-    supabaseUrl: '',
-    supabaseAnonKey: '',
+    supabaseUrl: 'https://njjyckiglffospuoeucn.supabase.co',
+    supabaseAnonKey: 'sb_publishable_lPkArdqXu8FJVyrr6nzHUw_EpFdjbn3',
     // Billing is off while the platform is being built: every account is free during the beta.
     billingEnabled: false,
     // Planned prices, for when billing is switched on (prices themselves will live in Stripe)
