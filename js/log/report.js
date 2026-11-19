@@ -286,7 +286,7 @@
           return;
         }
         const unit = r.kind === 'measure' ? (r.metric === 'Other' ? r.unitOther : r.unit || ((L.metric(r.metric) || {}).units || [''])[0]) : r.kind === 'lab' ? r.unit : r.kind === 'track' ? (L.get(r.item) || {}).unit : '';
-        rows.push([d || '', t || '', K.label, K.title(r), r.value || '', r.value2 || '', unit || '', r.severity || '', K.sub(r), r.notes || r.text || '']);
+        rows.push([d || '', r.atPart || t || '', K.label, K.title(r), r.value || '', r.value2 || '', unit || '', r.severity || '', K.sub(r), r.notes || r.text || '']);
       });
     return rows.map((r) => r.map(esc).join(',')).join('\r\n');
   };

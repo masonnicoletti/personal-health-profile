@@ -987,3 +987,9 @@ dialog.log-dialog { width: min(640px, calc(100vw - 32px)); }
   .quick-rating { grid-template-columns: repeat(6, 1fr); }
   .quick-rating .rate { height: 46px; }
 }
+
+/* Health Log date and time: quick choices, then the pickers for another day */
+.when-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.when-choices .preset { min-height: 42px; padding: 0 14px; font-size: 0.86rem; }
+.when-other { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.when-other > * { flex: 1 1 150px; min-width: 0; width: auto; }

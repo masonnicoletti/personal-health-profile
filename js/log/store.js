@@ -169,7 +169,8 @@
     const old = recs.get(r.id);
     r.createdAt = (old && old.createdAt) || r.createdAt || now();
     r.updatedAt = now();
-    for (const k of Object.keys(r)) if (r[k] === '' || r[k] == null) delete r[k];
+    // Blank boxes, and anything only used while an entry is open (_when), are not saved
+    for (const k of Object.keys(r)) if (r[k] === '' || r[k] == null || k.startsWith('_')) delete r[k];
     await commit([r], undoable);
     return r;
   };

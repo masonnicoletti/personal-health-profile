@@ -177,6 +177,53 @@ const clickText = (p, sel, text) =>
   await wait(400);
   ok((await page.evaluate(() => PHP.log.byKind('symptom').length)) === 2, 'Undo brings it back');
 
+  // Dates and times without typing
+  const today = await page.evaluate(() => PHP.todayISO());
+  const checked = () => page.$$eval('.log-dialog .when-choices .preset[aria-checked=true]', (b) => b.map((x) => x.textContent).join());
+  await clickText(page, '#logMain .shortcut.other b', '+ Something else');
+  await clickText(page, '.log-dialog .setting b', 'Note');
+  await wait(100);
+  ok((await checked()) === 'Today, all day' && (await page.$eval('.log-dialog .when-other', (e) => e.hidden)), 'a note starts on "Today, all day", with no date or time to enter');
+  await page.type('.log-dialog textarea', 'Felt better after lunch');
+  await clickText(page, '.log-dialog button', 'Save');
+  await wait(300);
+  ok((await page.evaluate(() => PHP.log.byKind('note')[0].at)) === today, 'saved for the whole day: ' + (await page.evaluate(() => PHP.log.byKind('note')[0].at)));
+  await clickText(page, '#logMain .shortcut.other b', '+ Something else');
+  await clickText(page, '.log-dialog .setting b', 'Symptom');
+  await wait(100);
+  const symChoices = await page.$$eval('.log-dialog .when-choices .preset', (b) => b.map((x) => x.textContent).join());
+  ok(symChoices === 'Today, all day,Now,Morning,Afternoon,Evening,Night,Another day or time' && (await checked()) === 'Now', 'a symptom offers parts of the day and starts on Now');
+  await page.type('.log-dialog input[type=text]', 'Cough');
+  await clickText(page, '.log-dialog .when-choices .preset', 'Morning');
+  await clickText(page, '.log-dialog button', 'Save');
+  await wait(300);
+  let cough = await page.evaluate(() => PHP.log.byKind('symptom').find((r) => r.name === 'Cough'));
+  ok(cough.at === today + 'T09:00' && cough.atPart === 'Morning' && !('_when' in cough), 'Morning is saved as the morning of today: ' + JSON.stringify(cough));
+  ok(await page.evaluate(() => [...document.querySelectorAll('#logMain .log-row .s')].some((s) => /, morning$/.test(s.textContent))), 'and shown as "morning", not a clock time');
+  await page.evaluate(() => [...document.querySelectorAll('#logMain .log-row-main')].find((b) => b.textContent.startsWith('Cough')).click());
+  await wait(100);
+  ok((await checked()) === 'Morning', 'reopening it shows Morning chosen');
+  await clickText(page, '.log-dialog .when-choices .preset', 'Another day or time');
+  await page.evaluate(() => {
+    const o = document.querySelector('.log-dialog .when-other');
+    const d = o.querySelector('input[type=date]');
+    d.value = '2026-11-01';
+    d.dispatchEvent(new Event('change'));
+    const s = o.querySelector('select');
+    s.value = 'exact';
+    s.dispatchEvent(new Event('change'));
+    const t = o.querySelector('input[type=time]');
+    t.value = '07:30';
+    t.dispatchEvent(new Event('change'));
+  });
+  await page.screenshot({ path: OUT + '/log-2b-when.png' });
+  await clickText(page, '.log-dialog button', 'Save');
+  await wait(300);
+  cough = await page.evaluate(() => PHP.log.byKind('symptom').find((r) => r.name === 'Cough'));
+  ok(cough.at === '2026-11-01T07:30' && !cough.atPart, 'another day and an exact time: ' + JSON.stringify(cough));
+  await page.evaluate(() => PHP.log.remove(PHP.log.all().filter((r) => r.name === 'Cough' || r.kind === 'note').map((r) => r.id)));
+  await wait(200);
+
   // Things I track: a medication and a dose change
   await clickText(page, '.log-tab', 'Things I track');
   await page.evaluate(() => [...document.querySelectorAll('#logMain .log-card')].find((c) => c.querySelector('h2').textContent === 'Medications').querySelector('.btn').click());

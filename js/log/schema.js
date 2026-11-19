@@ -96,7 +96,15 @@
 
   // Fields use the Profile's field types (js/fields.js) plus datetime, day and rating
   const notes = { k: 'notes', label: 'Notes', type: 'long', w: 'full' };
-  const when = (label = 'When') => ({ k: 'at', label, type: 'datetime', w: 'full' });
+  // Date and time: quick choices (Today, Now, part of the day) before any typing; see whenField in js/fields.js.
+  // start: what a new entry begins on ('now', 'day', or 'other' for an exact date and time)
+  const when = (label, opts) => ({ k: 'at', label: label || 'When', type: 'datetime', w: 'full', ...opts });
+  L.PARTS = [
+    ['Morning', '09:00'],
+    ['Afternoon', '14:00'],
+    ['Evening', '19:00'],
+    ['Night', '23:00'],
+  ];
   const doseFields = [
     { k: 'strength', label: 'Strength', type: 'number', w: 'third', ph: 'e.g. 10' },
     { k: 'unit', label: 'Unit', type: 'select', opts: DOSE_UNITS, w: 'third' },
@@ -105,10 +113,12 @@
   L.doseText = (r) => [[r.strength, r.strength && PHP.ov(r, 'unit')].filter((x) => PHP.isFilled(x)).join(' '), PHP.ov(r, 'freq')].filter(Boolean).join(', ');
 
   const range = (a, b) => (a || b ? [a ? PHP.fmtDate(a) : '?', b ? PHP.fmtDate(b) : 'now'].join(' – ') : '');
-  L.fmtWhen = (at) => {
+  // "Nov 19, 2026", "Nov 19, 2026, morning", "Nov 19, 2026, 2:15 pm"
+  L.fmtWhen = (at, part) => {
     if (!at) return '';
     const [d, t] = String(at).split('T');
     if (!t) return PHP.fmtDate(d);
+    if (part) return `${PHP.fmtDate(d)}, ${part.toLowerCase()}`;
     const [hh, mm] = t.split(':').map(Number);
     const ampm = hh >= 12 ? 'pm' : 'am';
     return `${PHP.fmtDate(d)}, ${((hh + 11) % 12) + 1}:${String(mm).padStart(2, '0')} ${ampm}`;
@@ -126,14 +136,14 @@
       blurb: 'Headache, dizziness, pain, fatigue',
       fields: [
         { k: 'name', label: 'Symptom', type: 'text', w: 'full', suggest: () => [...new Set(names('symptom')().concat(SYMPTOMS))] },
-        when(),
+        when('When', { parts: true, start: 'now' }),
         { k: 'severity', label: 'How bad (0 = none, 10 = worst)', type: 'rating', w: 'full', ends: ['None', 'Worst'] },
         { k: 'duration', label: 'How long it lasted', type: 'text', w: 'half', ph: 'e.g. 2 hours' },
         { k: 'where', label: 'Where on the body', type: 'text', w: 'half' },
         notes,
       ],
       title: (r) => r.name || 'Symptom',
-      sub: (r) => [L.fmtWhen(r.at), sev(r), r.duration].filter(Boolean).join(' · '),
+      sub: (r) => [L.fmtWhen(r.at, r.atPart), sev(r), r.duration].filter(Boolean).join(' · '),
     },
     {
       id: 'measure',
@@ -142,7 +152,7 @@
       fields: [
         { k: 'metric', label: 'What you measured', type: 'select', w: 'full', noOther: true, redraw: true, opts: () => metricOpts(['vital', 'measure']) },
         { k: 'metricOther', label: 'Name', type: 'text', w: 'full', showIf: (v) => v.metric === 'Other', suggest: () => (L.recent ? L.recent('measure', 'metricOther') : []) },
-        when(),
+        when('When', { parts: true, start: 'now' }),
         { k: 'value', label: 'Reading', type: 'number', w: 'third' },
         { k: 'value2', label: 'Bottom number', type: 'number', w: 'third', showIf: (v) => v.metric === 'bp' },
         { k: 'unit', label: 'Unit', type: 'select', w: 'third', noOther: true, opts: (v) => ((L.metric(v.metric) || {}).units || []).filter(Boolean), showIf: (v) => ((L.metric(v.metric) || {}).units || []).filter(Boolean).length > 1 },
@@ -151,14 +161,14 @@
         notes,
       ],
       title: (r) => L.metricLabel(r),
-      sub: (r) => [L.readingText(r), L.fmtWhen(r.at), r.context].filter(Boolean).join(' · '),
+      sub: (r) => [L.readingText(r), L.fmtWhen(r.at, r.atPart), r.context].filter(Boolean).join(' · '),
     },
     {
       id: 'checkin',
       label: 'Daily check-in',
       blurb: 'Mood, energy, stress, pain and sleep',
       fields: [
-        { k: 'at', label: 'Day', type: 'day', w: 'full' },
+        { k: 'at', label: 'Day', type: 'day', w: 'full', today: true },
         { k: 'mood', label: 'Mood', type: 'rating', w: 'full', ends: ['Very low', 'Very good'] },
         { k: 'energy', label: 'Energy', type: 'rating', w: 'full', ends: ['None', 'Full of energy'] },
         { k: 'stress', label: 'Stress', type: 'rating', w: 'full', ends: ['None', 'Extreme'] },
@@ -177,7 +187,7 @@
       blurb: 'A new dose, or how often you take it',
       fields: [
         { k: 'item', label: 'Medication or supplement', type: 'select', w: 'full', opts: itemOpts(['med', 'supplement']) },
-        { k: 'at', label: 'Changed on', type: 'day', w: 'full' },
+        { k: 'at', label: 'Changed on', type: 'day', w: 'full', today: true },
         ...doseFields,
         { k: 'why', label: 'Why it changed', type: 'text', w: 'full' },
       ],
@@ -190,7 +200,7 @@
       blurb: 'A value for something you track yourself',
       fields: [
         { k: 'item', label: 'Tracker', type: 'select', w: 'full', redraw: true, opts: itemOpts(['tracker']) },
-        when(),
+        when('When', { parts: true, start: 'day' }),
         { k: 'value', label: 'Value', type: 'number', w: 'half', showIf: (v) => ['Number', 'Count'].includes(trackerType(v.item)) },
         { k: 'value', label: 'Rating', type: 'rating', w: 'full', showIf: (v) => trackerType(v.item) === 'Rating (0–10)' },
         { k: 'value', label: 'Answer', type: 'select', opts: ['Yes', 'No'], w: 'half', showIf: (v) => trackerType(v.item) === 'Yes or no' },
@@ -198,14 +208,14 @@
       ],
       title: (r) => itemName(r.item) || 'Tracker',
       // "1 cup", "2 cups"
-      sub: (r) => [PHP.isFilled(r.value) ? r.value + (trackerUnit(r.item) ? ' ' + (r.value === '1' ? trackerUnit(r.item).replace(/s$/, '') : trackerUnit(r.item)) : '') : '', L.fmtWhen(r.at)].filter(Boolean).join(' · '),
+      sub: (r) => [PHP.isFilled(r.value) ? r.value + (trackerUnit(r.item) ? ' ' + (r.value === '1' ? trackerUnit(r.item).replace(/s$/, '') : trackerUnit(r.item)) : '') : '', L.fmtWhen(r.at, r.atPart)].filter(Boolean).join(' · '),
     },
     {
       id: 'appointment',
       label: 'Appointment',
       blurb: 'Who you saw and what came of it',
       fields: [
-        when('Date'),
+        when('Date', { start: 'other' }),
         { k: 'provider', label: 'Who you saw', type: 'text', w: 'half', suggest: names('appointment') },
         { k: 'place', label: 'Where', type: 'text', w: 'half', suggest: () => L.recent ? L.recent('appointment', 'place') : [] },
         { k: 'reason', label: 'Reason for the visit', type: 'text', w: 'full' },
@@ -214,7 +224,7 @@
         notes,
       ],
       title: (r) => r.provider || r.place || 'Appointment',
-      sub: (r) => [L.fmtWhen(r.at), r.provider && r.place, r.reason].filter(Boolean).join(' · '),
+      sub: (r) => [L.fmtWhen(r.at, r.atPart), r.provider && r.place, r.reason].filter(Boolean).join(' · '),
     },
     {
       id: 'lab',
@@ -223,7 +233,7 @@
       fields: [
         { k: 'metric', label: 'Test', type: 'select', w: 'full', noOther: true, redraw: true, opts: () => metricOpts(['lab']) },
         { k: 'metricOther', label: 'Test name', type: 'text', w: 'full', showIf: (v) => v.metric === 'Other', suggest: () => L.recent ? L.recent('lab', 'metricOther') : [] },
-        { k: 'at', label: 'Date of the test', type: 'day', w: 'full' },
+        { k: 'at', label: 'Date of the test', type: 'day', w: 'full', today: true },
         { k: 'value', label: 'Result', type: 'number', w: 'third' },
         { k: 'unit', label: 'Unit', type: 'text', w: 'third', ph: 'e.g. mg/dL' },
         { k: 'low', label: 'Normal from', type: 'number', w: 'third' },
@@ -240,7 +250,7 @@
       blurb: 'A cold, flu, infection or flare-up',
       fields: [
         { k: 'name', label: 'Illness', type: 'text', w: 'full', suggest: names('illness') },
-        { k: 'at', label: 'Started', type: 'day', w: 'half' },
+        { k: 'at', label: 'Started', type: 'day', w: 'full', today: true },
         { k: 'end', label: 'Got better', type: 'day', w: 'half' },
         { k: 'severity', label: 'How bad at its worst', type: 'rating', w: 'full', ends: ['Mild', 'Severe'] },
         notes,
@@ -254,7 +264,7 @@
       blurb: 'Surgery, scan, injection or test',
       fields: [
         { k: 'name', label: 'Procedure', type: 'text', w: 'full', suggest: names('procedure') },
-        { k: 'at', label: 'Date', type: 'day', w: 'half' },
+        { k: 'at', label: 'Date', type: 'day', w: 'full', today: true },
         { k: 'where', label: 'Where', type: 'text', w: 'half' },
         { k: 'result', label: 'Result or outcome', type: 'long', w: 'full' },
         notes,
@@ -266,9 +276,9 @@
       id: 'note',
       label: 'Note',
       blurb: 'Anything else worth remembering',
-      fields: [when(), { k: 'text', label: 'Note', type: 'long', w: 'full' }],
+      fields: [when('When', { parts: true, start: 'day' }), { k: 'text', label: 'Note', type: 'long', w: 'full' }],
       title: (r) => String(r.text || '').split('\n')[0].slice(0, 70) || 'Note',
-      sub: (r) => L.fmtWhen(r.at),
+      sub: (r) => L.fmtWhen(r.at, r.atPart),
     },
 
     // Things you track
