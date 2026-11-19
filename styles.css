@@ -893,3 +893,35 @@ dialog.log-dialog { width: min(640px, calc(100vw - 32px)); }
   .rate { width: 40px; height: 40px; }
   .tiles { grid-template-columns: 1fr 1fr; }
 }
+
+/* Health Log accounts */
+.log-card.account { max-width: 560px; width: 100%; margin: 4vh auto 0; padding: 28px; gap: 16px; }
+.log-card.account h2 { font-size: 1.39rem; }
+.account-form { display: flex; flex-direction: column; gap: 14px; }
+.account-form .dialog-actions { margin-top: 4px; }
+.account-form input[readonly] { background: var(--bg); color: var(--sub); }
+.hint { font-size: 0.8rem; color: var(--sub); }
+.account-choices { display: flex; flex-wrap: wrap; gap: 12px; }
+.account-choices .btn.big { margin-top: 0; padding: 0 28px; }
+.account-links { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.account-alt { border-top: 1px solid var(--border); padding-top: 14px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.recovery-key {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 1.15rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  word-spacing: 0.2em;
+  background: var(--accent-soft);
+  border: 1px solid #bfdeee;
+  border-radius: var(--radius-sm);
+  padding: 14px 16px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.recovery-key span { white-space: nowrap; display: inline-block; }
+.account-who { display: flex; flex-direction: column; gap: 2px; padding: 4px 2px 6px; }
+.account-who span { color: var(--sub); font-size: 0.86rem; }
+@media (max-width: 640px) {
+  .log-card.account { padding: 20px 16px; margin-top: 0; }
+  .account-choices .btn.big { flex: 1 1 100%; }
+}

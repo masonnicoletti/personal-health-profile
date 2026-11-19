@@ -12,7 +12,8 @@
     if (name === 'home') renderHome();
     window.scrollTo({ top: 0 });
   }
-  const viewFromHash = () => (location.hash === '#form' ? 'form' : location.hash === '#log' ? 'log' : 'home');
+  // Links from account emails (confirm, reset password) arrive with the sign-in details after the #
+  const viewFromHash = () => (location.hash === '#form' ? 'form' : location.hash === '#log' || /access_token=|type=recovery|error_description=/.test(location.hash) ? 'log' : 'home');
   function goForm() {
     if (location.hash !== '#form') history.pushState({ view: 'form', pushed: true }, '', '#form');
     showView('form');
@@ -32,17 +33,20 @@
   });
 
   /* ---------- Health Log ----------
-   * A separate feature with its own storage. While it is in preview it is turned on in Settings; later this
-   * check becomes the subscription check. Its scripts load the first time it opens, so people who only use
-   * the Profile never download them.
+   * A separate feature with its own storage. With accounts set up (js/config.js) it is open to everyone and asks
+   * for an account; without them it is a device-only preview turned on in Settings. Its scripts load the first
+   * time it opens, so people who only use the Profile never download them.
    */
-  const logAllowed = () => !!getMeta().logPreview;
-  const LOG_FILES = ['js/log/schema.js', 'js/log/store.js', 'js/log/analytics.js', 'js/log/charts.js', 'js/log/ui.js', 'js/log/report.js'];
+  const logAllowed = () => PHP.cloudConfigured() || !!getMeta().logPreview;
+  const logFiles = () =>
+    (PHP.cloudConfigured() && !window.PHP_CLOUD ? ['vendor/supabase.js'] : []).concat(
+      ['schema', 'store', 'analytics', 'charts', 'crypto', 'cloud', 'sync', 'account', 'ui', 'report'].map((f) => `js/log/${f}.js`)
+    );
   let logLoading = null;
   function loadLog() {
     if (PHP.log && PHP.log.start) return Promise.resolve();
     if (!logLoading)
-      logLoading = LOG_FILES.reduce(
+      logLoading = logFiles().reduce(
         (p, src) =>
           p.then(
             () =>
@@ -206,6 +210,7 @@
   };
   function openSettings() {
     const m = getMeta();
+    $('#logPreviewBtn').hidden = PHP.cloudConfigured(); // with accounts, the Health Log is on the home screen for everyone
     $('#logPreviewText').textContent = m.logPreview ? 'On. The Health Log is on the home screen. Tap to turn the preview off (your log entries are kept).' : 'Off. Tap to try the Health Log, for tracking symptoms, readings and medications over time.';
     $('#lastBackup').textContent = m.lastBackup ? 'Last saved ' + PHP.fmtDate(dayOf(m.lastBackup)) + '.' : 'Download a copy of your information.';
     settings.showModal();

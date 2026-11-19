@@ -56,10 +56,19 @@
         ctxCache = null;
         if (!quiet) render();
       });
+      if (L.sync) L.sync.onStatus(status);
     }
     ctxCache = null;
+    // With accounts on, the log opens only once this device is unlocked for a signed-in account
+    if (cloudOn()) return L.account.ensure(render);
     render();
   };
+  const cloudOn = () => L.cloudOn && L.cloudOn();
+  const locked = () => cloudOn() && !L.account.isUnlocked();
+  function status() {
+    if (locked()) return;
+    $('#logStatus').textContent = L.memoryOnly() ? 'Not saving' : cloudOn() ? L.sync.text() || 'Saved on this device' : 'Saved on this device';
+  }
 
   function setTab(id) {
     tab = id;
@@ -69,13 +78,14 @@
   }
 
   function render() {
+    if (locked()) return;
     TABS.forEach(([id]) => {
       const b = $('#logtab-' + id);
       if (b) b.setAttribute('aria-selected', String(id === tab));
       // On a phone the tabs scroll sideways: keep the chosen one in view
       if (b && id === tab && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     });
-    $('#logStatus').textContent = L.memoryOnly() ? 'Not saving' : 'Saved on this device';
+    status();
     const main = $('#logMain');
     main.replaceChildren();
     ({ today, history, tracking, trends, timeline, insights })[tab](main);
@@ -257,6 +267,7 @@
   function today(main) {
     const day = PHP.todayISO();
     if (L.memoryOnly()) main.append(notice('This browser is not letting the Health Log save', 'Entries will be lost when this page closes. Private browsing can cause this.'));
+    if (L.readOnly) main.append(notice('Your Health Log is read-only', 'Your subscription has ended. You can still see every entry, use Trends and Insights, make reports and save a backup.'));
     const n = L.retiredFromProfile();
     if (n && !getMeta().logImportDone)
       main.append(
@@ -792,11 +803,15 @@
     });
     const hasSample = L.all().some((r) => /^s-\d+$/.test(r.id));
     const item = (title, text, onclick, cls) => h('button', { type: 'button', class: 'setting' + (cls ? ' ' + cls : ''), onclick }, h('b', { text: title }), h('span', { text: text }));
+    const everywhere = cloudOn() ? 'on all your devices' : 'on this device';
     d.replaceChildren(
       h(
         'div',
         { class: 'dialog-body' },
         h('div', { class: 'panel-head' }, h('h2', { id: 'logDlgTitle', text: 'Health Log settings' }), h('button', { type: 'button', class: 'btn ghost', text: 'Close', onclick: () => d.close() })),
+        cloudOn() ? h('p', { class: 'log-group-label', text: 'Account' }) : null,
+        cloudOn() ? h('div', { class: 'settings-list' }, L.account.settingsItems(() => d.close(), item)) : null,
+        cloudOn() ? h('p', { class: 'log-group-label', text: 'Entries' }) : null,
         h(
           'div',
           { class: 'settings-list' },
@@ -823,10 +838,10 @@
               }),
           item(
             'Erase the Health Log',
-            'Delete every Health Log entry on this device. Your profile is not touched.',
+            `Delete every Health Log entry ${everywhere}. Your profile is not touched.`,
             async () => {
               d.close();
-              if (await A.askConfirm('Erase the Health Log?', 'Every Health Log entry on this device will be deleted. This cannot be undone. Save a backup first if you might want it.', 'Erase', true)) {
+              if (await A.askConfirm('Erase the Health Log?', `Every Health Log entry ${everywhere} will be deleted. This cannot be undone. Save a backup first if you might want it.`, 'Erase', true)) {
                 await L.eraseAll();
                 toast('Health Log erased.');
               }

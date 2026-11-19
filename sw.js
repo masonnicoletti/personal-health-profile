@@ -2,7 +2,7 @@
  * Network first, so updates appear as soon as they are published; the cached copy is used when offline.
  * This only caches the app's own files. Health information stays in the browser's local storage.
  */
-const CACHE = 'php-v4';
+const CACHE = 'php-v5';
 const ASSETS = [
   './',
   'index.html',
@@ -15,12 +15,18 @@ const ASSETS = [
   'js/screens.js',
   'js/pdf-panel.js',
   'js/main.js',
+  'js/config.js',
   'js/log/schema.js',
   'js/log/store.js',
   'js/log/analytics.js',
   'js/log/charts.js',
   'js/log/ui.js',
   'js/log/report.js',
+  'js/log/crypto.js',
+  'js/log/cloud.js',
+  'js/log/sync.js',
+  'js/log/account.js',
+  'vendor/supabase.js',
   'js/log/sample.js',
   'manifest.webmanifest',
   'vendor/jspdf.umd.min.js',

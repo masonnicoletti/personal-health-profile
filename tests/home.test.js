@@ -59,7 +59,7 @@ const clickText = (p, sel, text) =>
   ok(homeBar.join() === 'Instructions,Privacy,Settings', 'home menu bar: ' + homeBar.join(', '));
   await clickText(page, '#homeView .privacy-open', 'Privacy');
   const priv = await page.$$eval('#privacyDialog h3', (hs) => hs.map((x) => x.textContent));
-  ok((await page.$eval('#privacyDialog', (d) => d.open)) && priv.length === 5 && priv[0] === 'Your information stays with you', 'privacy panel: ' + priv.length + ' points');
+  ok((await page.$eval('#privacyDialog', (d) => d.open)) && priv.length === 6 && priv[0] === 'Your profile stays with you' && priv[1] === 'The Health Log is encrypted before it leaves your device', 'privacy panel: ' + priv.length + ' points');
   await page.screenshot({ path: OUT + '/home-9-privacy.png' });
   const privText = await page.$eval('#privacyDialog .privacy-text', (e) => e.innerText);
   ok(!/\b(we|us|our)\b/i.test(privText), 'privacy text avoids "we" and "us"');

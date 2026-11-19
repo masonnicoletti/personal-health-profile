@@ -4,7 +4,7 @@ A simple web form for keeping your health information in one organized place, th
 
 ## Privacy
 
-Everything you enter is saved **only in the browser on your own device**. Nothing is sent to a server, and no one else can see it. Each person who opens the link gets their own separate profile.
+Everything you enter in the profile is saved **only in the browser on your own device**. Nothing is sent to a server, and no one else can see it. Each person who opens the link gets their own separate profile. (The Health Log, below, works differently: it is encrypted on your device and then synced.)
 
 Because of this:
 
@@ -27,7 +27,9 @@ A separate tool for tracking health over time: appointments, conditions, illness
 - **Insights** looks for things that tend to go together (for example headaches the day after alcohol, or blood pressure after starting a medication), allowing for slow changes over time and for checking many things at once. These are associations, not causes.
 - **Report** makes a PDF summary for an appointment, or a spreadsheet of every entry.
 
-It is kept apart from the Profile and is saved only in this browser (IndexedDB), with its own backup file. Turn it on in **Settings → Health Log preview**. It is planned to become a subscription feature with an account and end-to-end encrypted sync.
+It is kept apart from the Profile. It needs an account, and entries are **encrypted on your device** (with a key made from your password) before they are stored, so they can sync between devices but no one else can read them. A recovery key, shown once at sign-up, is the only way to open them on a new device if the password is forgotten. Passkeys (Face ID, fingerprint) can be added for signing in. Free during the beta.
+
+Until accounts are configured (see [`supabase/README.md`](supabase/README.md)), the Health Log is a device-only preview: turn it on in **Settings → Health Log preview**.
 
 Save PDF offers the full profile, a "New doctor" version, a one-page emergency summary, a fold-over wallet card, or sections you choose.
 
