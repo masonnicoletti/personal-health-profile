@@ -263,7 +263,8 @@ main { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
 .f.checkf { justify-content: flex-end; }
 .other-input { margin-top: 6px; }
 .f > label, .f > .lbl { font-size: 0.83rem; color: var(--sub); font-weight: 500; }
-input[type="text"], input[type="tel"], select, textarea {
+input[type="text"], input[type="tel"], input[type="email"], input[type="password"], input[type="search"],
+input[type="date"], input[type="time"], select, textarea {
   font: inherit;
   font-weight: 400;
   color: var(--text);
@@ -274,6 +275,9 @@ input[type="text"], input[type="tel"], select, textarea {
   min-height: 46px;
   width: 100%;
 }
+/* Date and time pickers: same look as the other boxes (iPhone Safari otherwise centres them in a smaller system font) */
+input[type="date"], input[type="time"] { -webkit-appearance: none; appearance: none; display: block; text-align: left; line-height: 1.5; }
+input[type="date"]::-webkit-date-and-time-value, input[type="time"]::-webkit-date-and-time-value { text-align: left; }
 input::placeholder, textarea::placeholder { color: var(--muted); }
 input:hover, select:hover, textarea:hover { border-color: var(--sub); }
 input:focus, select:focus, textarea:focus { border-color: var(--accent); }
