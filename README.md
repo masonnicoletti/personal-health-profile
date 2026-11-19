@@ -8,7 +8,7 @@ Everything you enter in the profile is saved **only in the browser on your own d
 
 Because of this:
 
-- Your information does not sync between devices. Use **Settings → Save a backup** to move it or keep a copy.
+- Your information does not sync between devices. Use **Settings → Save a Backup** to move it or keep a copy.
 - Clearing your browser data erases it.
 - On iPhone and iPad, add the page to your Home Screen (Share → Add to Home Screen). Safari can erase data from websites you have not opened in 7 days.
 
@@ -18,18 +18,20 @@ Personal information, medical history (current and past conditions), allergies, 
 
 Under Additional Sections you can add: reproductive health, immunizations, tests and screenings, hospital stays, devices and implants, vision, hearing, and dental. Each one appears next to the section it relates to (for example, immunizations after surgeries), and notes and questions always stays last.
 
-## Health Log (preview)
+## Health Log (free beta)
 
-A separate tool for tracking health over time: appointments, conditions, illnesses, symptoms, medications and supplements (with dose changes), procedures, vitals and measurements, lab results, a daily check-in (mood, energy, stress, pain, sleep) and trackers you define yourself.
+The home screen shows two cards: the **Health Profile** and the **Health Log**. The Health Log is a separate tool for tracking health over time: appointments, conditions, illnesses, symptoms, medications and supplements (with dose changes), procedures, vitals and measurements, lab results, a daily check-in (mood, energy, stress, pain, sleep) and trackers you define yourself.
 
+- **Set-up** asks what you want to keep track of (heart and blood pressure, diabetes and blood sugar, pain and migraines, mood and sleep) and which symptoms. Today then shows a button for each: tap a symptom, then how bad it is. The daily check-in asks only the questions that matter for your focus, and a simple view keeps three tabs (Today, Trends, Insights) with the rest under More.
+- **Dates** start on "Today" (the whole day). Untick it to pick a date and a time of day (morning, afternoon, evening, night) or an exact time.
 - **Trends** charts each thing you log, with typical ranges and averages.
 - **Timeline** shows conditions, medications, illnesses, visits and symptoms on one set of dates.
-- **Insights** looks for things that tend to go together (for example headaches the day after alcohol, or blood pressure after starting a medication), allowing for slow changes over time and for checking many things at once. These are associations, not causes.
+- **Insights** looks for things that tend to go together (for example blood pressure after starting a medication, or pain after poor sleep), allowing for slow changes over time and for checking many things at once. These are associations, not causes.
 - **Report** makes a PDF summary for an appointment, or a spreadsheet of every entry.
 
 It is kept apart from the Profile. It needs an account, and entries are **encrypted on your device** (with a key made from your password) before they are stored, so they can sync between devices but no one else can read them. A recovery key, shown once at sign-up, is the only way to open them on a new device if the password is forgotten. Passkeys (Face ID, fingerprint) can be added for signing in. Free during the beta.
 
-Until accounts are configured (see [`supabase/README.md`](supabase/README.md)), the Health Log is a device-only preview: turn it on in **Settings → Health Log preview**.
+Until accounts are configured (see [`supabase/README.md`](supabase/README.md)), the Health Log is a device-only preview: turn it on in **Settings → Health Log Preview**.
 
 Save PDF offers the full profile, a "New doctor" version, a one-page emergency summary, a fold-over wallet card, or sections you choose.
 
@@ -65,6 +67,7 @@ npm test
 | `js/core.js` | Shared helpers, autosave and undo |
 | `js/fields.js`, `js/sections.js` | The form: fields, sections and entries |
 | `js/screens.js` | Home screen, tutorial, Settings (backup and restore), sharing and tips |
+| `js/config.js` | The Health Log's account settings (Supabase project) |
 | `js/pdf-panel.js` | The Save PDF panel and preview |
 | `js/main.js` | Starts the app |
 | `js/pdf.js` | PDF output: full profile, emergency summary and wallet card |

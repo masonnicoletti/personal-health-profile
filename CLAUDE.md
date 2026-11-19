@@ -73,7 +73,7 @@ Scripts live in `js/` (except `sw.js`, which must stay at the root to control th
 - `core.js`: helpers (`h`, `$`, `uid`, `nextId`, `btn`), state, load/save, undo and toast, `getMeta`/`setMeta` for `php.meta.v1`.
 - `fields.js`: one form field of each type, `fieldGrid`, dates, phones, checklists.
 - `sections.js`: sections, list entries, add/remove actions, nav and Additional Sections.
-- `screens.js`: home and form screens, quick actions, tutorial, Settings (backup, restore, erase), Share, notices.
+- `screens.js`: home, form and Health Log screens (`goLog` loads the log's scripts), quick actions, tutorial, Settings (backup, restore, erase), Share, notices.
 - `pdf-panel.js`: the Save PDF panel and preview.
 - `main.js`: start-up only.
 
@@ -83,8 +83,8 @@ Rules for working across these files:
 - Only `main.js` runs start-up code that calls into other files.
 
 Behaviour:
-- Renders two screens, toggled by `location.hash` (`#form`) with `history` entries so the back gesture works:
-  - Home: Get Started, which opens the tutorial, or Update Profile plus quick actions.
+- Renders three screens, toggled by `location.hash` (`#form`, `#log`) with `history` entries so the back gesture works:
+  - Home: two matching cards. Health Profile: Get Started, which opens the tutorial, or Update Profile plus quick actions. Health Log: "Create an account" with a "Sign in" link (each opens that screen directly), or "Open Health Log" once this browser has signed in (`logAccount` in `php.meta.v1`, set by `js/log/account.js`). The card rows line up across the two (CSS subgrid).
   - Form.
 - Section changes re-render the whole section via `rerender(id)`. The `editing` set (which entries are open for editing) is UI-only and not saved. A new entry (`fresh` set) stays at the bottom of its list until Done, then takes its sorted place; undated entries sort last.
 - Dialogs (Save PDF, preview, Settings, Share, Privacy, Instructions, tutorial, confirm) are native `<dialog>` elements. Both Settings dialogs (the Profile's and the Health Log's) are built with `A.settingsPanel` in `core.js`: the first page lists capitalized setting names in titled groups, with no descriptions; each opens its own page with the explanation, its button or on/off switch, and "‹ Settings" to go back. Destructive settings sit in an Erase group at the end. `.panel` dialogs fill the screen on phones. Close a dialog before showing a toast, because the modal's top layer hides it.
@@ -114,7 +114,7 @@ Behaviour:
   - `js/log/account.js`: the gate (`L.account.ensure`) and every account screen; sign-out clears the device (`L.clearLocal`). `L.readOnly` (entitlement not active) makes save/remove refuse; viewing and export still work. Billing is off (`billingEnabled: false`); every account is on the free beta.
 - `tests/log.test.js` drives the log in Chrome; screenshots `tests/out/log-*.png`, report `tests/out/log-report.pdf`.
 
-**`sw.js`** is network-first with a cache fallback, so updates reach users on their next load. When adding a new static file, add it to `ASSETS` there too, or it won't work offline.
+**`sw.js`** is network-first with a cache fallback, so updates reach users on their next load. It fetches with `cache: 'no-cache'` (also when installing), so the browser's own saved copies can't mix old and new files after an update; bump `CACHE` when the file list changes. When adding a new static file, add it to `ASSETS` there too, or it won't work offline.
 
 ## Design conventions the user has set
 
