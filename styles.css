@@ -620,7 +620,7 @@ dialog.preview { width: min(900px, calc(100vw - 32px)); max-height: calc(100vh -
 
 /* Home screen */
 .home {
-  max-width: 600px;
+  max-width: 900px;
   margin: 0 auto;
   padding: 9vh 24px 64px;
   display: flex;
@@ -634,6 +634,32 @@ dialog.preview { width: min(900px, calc(100vw - 32px)); max-height: calc(100vh -
 .btn.big { font-size: 1.11rem; min-height: 60px; padding: 0 44px; border-radius: 12px; margin-top: 16px; }
 .home-secondary { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .home-secondary:empty { display: none; }
+/* The two products, side by side and alike */
+.home-cards { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 12px; }
+.home-cards.single { grid-template-columns: minmax(0, 440px); justify-content: center; }
+.home-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 28px 24px 22px;
+  text-align: center;
+  /* The same five rows in both cards (title, description, button, links, note), lined up across them */
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 5;
+  row-gap: 12px;
+  align-content: start;
+}
+.home-card h2 { font-size: 1.5rem; }
+.home-card > p:not(.home-note) { color: var(--sub); }
+.home-card .home-secondary:empty { display: flex; }
+.home-note { align-self: end; }
+.home-card .btn.big { margin-top: 4px; width: 100%; padding: 0 20px; }
+.home-card .home-secondary .btn { flex: 1 1 auto; }
+.home-note { color: var(--sub); font-size: 0.83rem; }
+@media (max-width: 720px) {
+  .home-cards { grid-template-columns: 1fr; }
+}
 .home #notices { width: 100%; margin-top: 24px; text-align: left; }
 .home .privacy { margin-top: 8px; }
 .topbar #homeBtn { flex: none; }
@@ -691,20 +717,6 @@ dialog.popup { width: min(460px, calc(100vw - 32px)); }
 }
 
 /* ---------- Health Log ---------- */
-.home-log {
-  display: flex;
-  align-items: center;
-  gap: 16px 24px;
-  flex-wrap: wrap;
-  text-align: left;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 18px 20px;
-}
-.home-log > div { flex: 1 1 260px; }
-.home-log h2 { font-size: 1.11rem; }
-.home-log p { color: var(--sub); font-size: 0.89rem; margin-top: 2px; }
 
 .log-tabs {
   max-width: 1000px;

@@ -52,6 +52,13 @@ async function openLog(p) {
   await A.evaluate(() => localStorage.setItem('php.meta.v1', JSON.stringify({ installDismissed: 1 })));
   await A.reload({ waitUntil: 'load' });
   ok(await A.$eval('#homeLog', (e) => !e.hidden), 'with accounts set up, the Health Log is on the home screen without the preview switch');
+  const homeCards = await A.$$eval('.home-card', (cs) => cs.map((c) => [c.querySelector('h2').textContent, c.querySelector('.btn.big').textContent, Math.round(c.getBoundingClientRect().height)]));
+  ok(homeCards.length === 2 && homeCards[0][0] === 'Health Profile' && homeCards[1][0] === 'Health Log' && homeCards[1][1] === 'Create an account' && homeCards[0][2] === homeCards[1][2], 'the home screen shows the two side by side, alike, and asks for a Health Log account: ' + JSON.stringify(homeCards));
+  ok(await A.$eval('#homeLogSignIn', (e) => !e.hidden), 'with a link to sign in instead');
+  await A.screenshot({ path: OUT + '/sync-home.png' });
+  await A.click('#homeLogBtn');
+  await until(A, () => document.querySelector('#logMain h2') && document.querySelector('#logMain h2').textContent === 'Create your account');
+  ok(true, 'Create an account goes straight to the form');
   await openLog(A);
   ok((await heading(A)) === 'Health Log' && (await A.$eval('#logTabs', (e) => e.hidden)), 'opening it asks for an account first, with the tabs hidden');
   await A.screenshot({ path: OUT + '/sync-0-welcome.png' });
@@ -91,6 +98,11 @@ async function openLog(p) {
   ok(fake.vaults.has(fake.users.get(EMAIL).id), 'the encrypted vault is created');
   await sync(A);
   ok(fake.records.get(fake.users.get(EMAIL).id).has('pre1'), 'entries logged before the account are uploaded into it');
+  await A.click('#logHomeBtn');
+  await wait(300);
+  ok((await A.$eval('#homeLogBtn', (e) => e.textContent)) === 'Open Health Log' && (await A.$eval('#homeLogSignIn', (e) => e.hidden)), 'once signed in, the home screen says Open Health Log');
+  await openLog(A);
+  await until(A, () => !document.getElementById('logTabs').hidden);
 
   // Log on A; the server only ever holds ciphertext
   await A.evaluate(() =>

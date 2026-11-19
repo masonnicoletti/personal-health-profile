@@ -29,17 +29,23 @@
     <main class="home">
       <h1 class="home-title">Personal Health Profile</h1>
       <p class="home-sub" id="homeSub"></p>
-      <button type="button" class="btn primary big" id="homePrimary"></button>
-      <div class="home-secondary" id="homeSecondary"></div>
-      <section class="home-log" id="homeLog" hidden>
-        <div>
-          <h2>Health Log</h2>
-          <p>Track symptoms, readings, medications and more over time, and see what tends to go together.</p>
-        </div>
-        <button type="button" class="btn primary" id="homeLogBtn">Open Health Log</button>
-      </section>
+      <div class="home-cards" id="homeCards">
+        <section class="home-card" aria-labelledby="homeProfileTitle">
+          <h2 id="homeProfileTitle">Health Profile</h2>
+          <p>Your key health information in one place, ready to bring to appointments as a PDF.</p>
+          <button type="button" class="btn primary big" id="homePrimary"></button>
+          <div class="home-secondary" id="homeSecondary"></div>
+          <p class="home-note">Free. Saved only on this device.</p>
+        </section>
+        <section class="home-card" id="homeLog" aria-labelledby="homeLogTitle" hidden>
+          <h2 id="homeLogTitle">Health Log</h2>
+          <p>Track symptoms, readings and medications over time, and see what tends to go together.</p>
+          <button type="button" class="btn primary big" id="homeLogBtn">Open Health Log</button>
+          <div class="home-secondary"><button type="button" class="link" id="homeLogSignIn" hidden>Already have an account? Sign in</button></div>
+          <p class="home-note" id="homeLogNote"></p>
+        </section>
+      </div>
       <div id="notices"></div>
-      <p class="privacy">Saved only on this device.</p>
     </main>
   </div>
 

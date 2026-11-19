@@ -53,6 +53,11 @@
         const dk = await C.unwrap(dev.wrapped, dev.key);
         if (dk) return unlocked({ userId: dev.userId, email: dev.email }, dk, true);
       }
+      // From the home screen's "Create an account" or "Sign in"
+      const intent = PHP.logIntent;
+      PHP.logIntent = null;
+      if (intent === 'create') return screenCreate();
+      if (intent === 'signin') return screenSignIn();
       return screenWelcome();
     }
     return afterSignIn(s, null);
@@ -90,6 +95,7 @@
   async function unlocked(s, dk, offline) {
     session = s;
     dataKey = dk;
+    A.setMeta({ logAccount: true }); // the home screen then offers Open Health Log
     // First unlock on this device: anything logged before signing in goes up into the account
     if (!(await L.metaGet('owner'))) {
       L.markDirty(L.all().map((r) => r.id));
@@ -401,6 +407,7 @@
     dataKey = null;
     session = null;
     L.readOnly = false;
+    A.setMeta({ logAccount: false });
     await L.clearLocal();
     locked(true);
     screenWelcome();
@@ -533,6 +540,7 @@
       await cloud().deleteAccount();
       dataKey = null;
       session = null;
+      A.setMeta({ logAccount: false });
       await L.clearLocal();
       screenWelcome();
       toast('Account deleted.');

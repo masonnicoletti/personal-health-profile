@@ -38,6 +38,8 @@
    * time it opens, so people who only use the Profile never download them.
    */
   const logAllowed = () => PHP.cloudConfigured() || !!getMeta().logPreview;
+  // Signed in to a Health Log account in this browser (set by js/log/account.js when the log unlocks)
+  const hasLogAccount = () => !!getMeta().logAccount;
   const logFiles = () =>
     (PHP.cloudConfigured() && !window.PHP_CLOUD ? ['vendor/supabase.js'] : []).concat(
       ['schema', 'store', 'focus', 'analytics', 'charts', 'crypto', 'cloud', 'sync', 'account', 'ui', 'report'].map((f) => `js/log/${f}.js`)
@@ -67,7 +69,9 @@
       });
     return logLoading;
   }
-  async function goLog() {
+  // intent: 'create' or 'signin' opens that account screen directly
+  async function goLog(intent) {
+    PHP.logIntent = typeof intent === 'string' ? intent : null;
     if (!logAllowed()) {
       history.replaceState(null, '', location.pathname + location.search);
       return showView('home');
@@ -82,7 +86,8 @@
     if (location.hash !== '#log') history.pushState({ view: 'log', pushed: true }, '', '#log');
     showView('log');
   }
-  $('#homeLogBtn').addEventListener('click', goLog);
+  $('#homeLogBtn').addEventListener('click', () => goLog(PHP.cloudConfigured() && !hasLogAccount() ? 'create' : null));
+  $('#homeLogSignIn').addEventListener('click', () => goLog('signin'));
   $('#homeBtn').addEventListener('click', goHome);
 
   function renderHome() {
@@ -101,7 +106,17 @@
     $('#homeSecondary').replaceChildren(
       ...(has ? [btn('ghost', 'Add a Note', () => quickAdd('notes')), btn('ghost', 'Save PDF', A.openPdf)] : [])
     );
-    $('#homeLog').hidden = !logAllowed();
+    // The Health Log card: with accounts, people without one on this device are asked to make one
+    const showLog = logAllowed();
+    $('#homeLog').hidden = !showLog;
+    $('#homeCards').classList.toggle('single', !showLog);
+    if (showLog) {
+      const accounts = PHP.cloudConfigured();
+      const signedIn = accounts && hasLogAccount();
+      $('#homeLogBtn').textContent = accounts && !signedIn ? 'Create an account' : 'Open Health Log';
+      $('#homeLogSignIn').hidden = !accounts || signedIn;
+      $('#homeLogNote').textContent = accounts ? 'Free during the beta. Encrypted on your device, then synced.' : 'Preview. Saved only on this device.';
+    }
     renderNotices();
   }
 
