@@ -14,9 +14,11 @@ Because of this:
 
 ## What it covers
 
-Personal information, medical history (current and past conditions), allergies, medications (current and past), surgeries and procedures, family history, lifestyle, providers (current and past), insurance, emergency contacts, and a notes and questions log.
+Personal information, medical history (current and past conditions), allergies, medications and supplements (current and past), surgeries and procedures, family history, lifestyle, providers (current and past), insurance, emergency contacts, and a notes and questions log.
 
-Under Additional Sections you can add: immunizations, an appointment log, supplements, hospital stays, tests and screenings, reproductive health, a vitals log, devices and implants, vision, hearing, and dental. Each one appears next to the section it relates to (for example, supplements after medications), and notes and questions always stays last.
+Under Additional Sections you can add: reproductive health, immunizations, tests and screenings, hospital stays, devices and implants, vision, hearing, and dental. Each one appears next to the section it relates to (for example, immunizations after surgeries), and notes and questions always stays last.
+
+Day-to-day tracking (appointments, symptoms, readings, supplements over time) belongs in the separate Health Log, which is in development.
 
 Save PDF offers the full profile, a "New doctor" version, a one-page emergency summary, a fold-over wallet card, or sections you choose.
 

@@ -41,7 +41,7 @@
       if (!has) startTour(true);
     };
     $('#homeSecondary').replaceChildren(
-      ...(has ? [btn('ghost', 'Log Appointment', () => quickAdd('appointments')), btn('ghost', 'Add a Note', () => quickAdd('notes')), btn('ghost', 'Save PDF', A.openPdf)] : [])
+      ...(has ? [btn('ghost', 'Add a Note', () => quickAdd('notes')), btn('ghost', 'Save PDF', A.openPdf)] : [])
     );
     renderNotices();
   }

@@ -31,10 +31,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const after = (a, b) => all.indexOf(a) === all.indexOf(b) + 1;
     return {
       reproductive: after('reproductive', 'conditions'),
-      supplements: after('supplements', 'meds'),
       immunizations: after('immunizations', 'surgeries') && after('screenings', 'immunizations'),
       senses: after('vision', 'lifestyle') && after('hearing', 'vision') && after('dental', 'hearing'),
-      appointments: all.indexOf('appointments') === all.length - 2 && all[all.length - 1] === 'notes',
+      notesLast: all[all.length - 1] === 'notes' && !all.some((id) => ['appointments', 'vitals', 'supplements'].includes(id)),
     };
   });
   ok(Object.values(placed).every(Boolean), 'additional sections placed beside their partners: ' + JSON.stringify(placed));
@@ -43,7 +42,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(order[order.length - 1] === 'notes' && order.includes('hearing'), 'Notes & Questions stays last after adding a section');
   const addable = await page.$$eval('.add-opt b', (bs) => bs.map((b) => b.textContent));
   ok(addable.includes('Vision') && addable.includes('Dental') && !addable.some((t) => /Vision, Hearing/.test(t)), 'Vision, Hearing and Dental are separate sections');
-  ok((await page.$eval('#addSection h2', (x) => x.textContent)) === 'Additional Sections' && addable.length === 11 && addable.includes('Immunizations') && addable.includes('Reproductive Health'), 'Additional Sections shows all 11 optional sections');
+  ok((await page.$eval('#addSection h2', (x) => x.textContent)) === 'Additional Sections' && addable.length === 8 && addable.includes('Immunizations') && addable.includes('Reproductive Health') && !addable.some((t) => /Supplements|Appointment|Vitals/.test(t)), 'Additional Sections shows all 8 optional sections: ' + addable.join(', '));
   const rows = await page.$$eval('.add-opt', (ts) => {
     const gw = Math.round(document.querySelector('#addGrid').getBoundingClientRect().width);
     return ts.map((t) => ({ w: Math.round(t.getBoundingClientRect().width), gw, order: [...t.children].map((c) => c.className || c.tagName) }));
@@ -316,8 +315,11 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       providers: { lists: { main: [{ id: 'p1', name: 'Dr. Lee', address: '9 Elm St\nRichmond, VA 23220', current: true }, { id: 'p2', name: 'Sam Rivera, PA-C' }, { id: 'p3', name: 'Jo Park MD' }] } },
       lifestyle: { values: { smoking: 'Former', exercise: 'Regular', exerciseDesc: 'Swimming', diet: 'Keto', caregiver: 'Jane' } },
       senses: { values: { glasses: 'Yes', hearing: 'No', dental: '2025-01-', notes: 'Bifocals' } },
+      supplements: { lists: { main: [{ id: 's1', name: 'Vitamin D', dose: '1000 units', freq: 'Once daily', purpose: 'Bones' }, { id: 's2', name: 'Fish oil', freq: 'with dinner' }, { id: 's3' }] } },
+      appointments: { lists: { main: [{ id: 'ap1', date: '2026-09-12', provider: 'Dr. Lee', office: 'Elm Clinic', notes: 'BP a little high', tests: true, testsNote: 'A1c', referral: true }, { id: 'ap2', date: '2026-01-05' }] } },
+      vitals: { lists: { main: [{ id: 'v1', date: '2026-10-01', bp: '138/86', pulse: '72', weight: '80', weightUnit: 'kg', notes: 'After walk' }] } },
     },
-    added: ['senses'], open: { dxhistory: true },
+    added: ['senses', 'supplements', 'appointments', 'vitals'], open: { dxhistory: true },
   })));
   await page.reload({ waitUntil: 'load' });
   const st = await S();
@@ -340,6 +342,20 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   ok(m.lifestyle.values.smoking === 'Used to' && m.lifestyle.values.activity === 'Moderately active' && m.lifestyle.values.dietOther === 'Keto' && m.lifestyle.values.caregiverName === 'Jane', 'lifestyle answers carried over');
   ok(!m.senses && m.vision.values.notes === 'Bifocals' && m.hearing.values.aids === 'No' && m.dental.values.dental === '2025-01-' && ['vision', 'hearing', 'dental'].every((id) => st.added.includes(id)), 'vision, hearing and dental split');
   ok(st.added.includes('immunizations'), 'anyone with vaccines entered keeps the Immunizations section');
+  // Supplements, Appointment Log and Vitals Log left the profile: nothing typed is lost
+  const vitD = m.meds.lists.main.find((e) => e.name === 'Vitamin D');
+  const fish = m.meds.lists.main.find((e) => e.name === 'Fish oil');
+  ok(vitD && vitD.type === 'Over-the-counter' && vitD.current === true && vitD.strength === '1000' && vitD.unit === 'units' && vitD.freq === 'Once daily' && vitD.notes === 'For: Bones', 'a supplement becomes an over-the-counter medication: ' + JSON.stringify(vitD));
+  ok(fish && fish.freq === 'Other' && fish.freqOther === 'with dinner' && m.meds.lists.main.length === 5, 'unmatched supplement frequency kept; empty supplements dropped');
+  const apNote = m.notes.lists.main.find((e) => e.id === 'ap1');
+  ok(apNote && apNote.date === '2026-09-12' && apNote.typeOther === 'Appointment' && apNote.text === 'Appointment: Dr. Lee at Elm Clinic\nBP a little high\nFrom this visit: Tests or labs ordered (A1c), Referral', 'an appointment becomes a dated note: ' + JSON.stringify(apNote));
+  const vNote = m.notes.lists.main.find((e) => e.id === 'v1');
+  ok(vNote && vNote.typeOther === 'Home reading' && vNote.text === 'Reading: Blood pressure 138/86, pulse 72, weight 80 kg\nAfter walk', 'a vitals reading becomes a dated note: ' + JSON.stringify(vNote));
+  ok(!m.notes.lists.main.some((e) => e.id === 'ap2') && !m.supplements && !m.appointments && !m.vitals, 'empty entries are not turned into notes, and the old sections are gone');
+  ok(m._retired && m._retired.supplements.length === 3 && m._retired.appointments.length === 2 && m._retired.vitals[0].bp === '138/86', 'the original entries are kept for the Health Log');
+  ok(!st.added.some((id) => ['supplements', 'appointments', 'vitals'].includes(id)), 'removed sections are no longer listed as added');
+  const again = await page.evaluate(() => { const d = JSON.parse(JSON.stringify(PHP._debug.state.data)); return JSON.stringify(PHP.migrate(JSON.parse(JSON.stringify(d)))) === JSON.stringify(d); });
+  ok(again, 'running the migration again changes nothing');
   ok(await page.evaluate(() => document.querySelector('#sec-conditions').classList.contains('open')), 'open sections remembered');
 
   // Sample data + PDF

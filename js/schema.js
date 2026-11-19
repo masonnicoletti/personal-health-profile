@@ -391,7 +391,7 @@
       title: 'Medications',
       kind: 'list',
       info: {
-        what: 'Prescriptions you take now and ones you have stopped.',
+        what: 'Prescriptions, over-the-counter medicines and supplements you take now, and ones you have stopped.',
         why: 'The most useful page to bring to any appointment. When you stop one, uncheck "Currently taking" to keep it as history.',
       },
       list: {
@@ -638,70 +638,6 @@
 
     /* Optional sections */
     {
-      id: 'appointments',
-      title: 'Appointment Log',
-      optional: true,
-      blurb: 'What happened at each visit',
-      kind: 'list',
-      info: {
-        what: 'A record of each visit: who you saw and what came out of it.',
-        why: 'Helps you remember changes and follow up on referrals or tests. Offices and providers come from your Providers section.',
-      },
-      list: {
-        key: 'main',
-        kind: 'history',
-        itemLabel: 'appointment',
-        sortBy: 'date',
-        fields: [
-          { k: 'date', label: 'Date', type: 'date', w: 'third' },
-          { k: 'office', label: 'Office', type: 'select', opts: () => PHP.officeNames().concat('Other'), w: 'third' },
-          { k: 'provider', label: 'Provider', type: 'select', opts: () => PHP.currentProviderNames().concat('Other'), w: 'third' },
-          { k: 'notes', label: 'Notes', type: 'long', w: 'full' },
-          {
-            k: 'outcomes',
-            label: 'From this visit',
-            type: 'checklist',
-            w: 'full',
-            items: [
-              { k: 'rx', label: 'New prescription' },
-              { k: 'medChange', label: 'Medication change' },
-              { k: 'dx', label: 'New diagnosis' },
-              { k: 'tests', label: 'Tests or labs ordered' },
-              { k: 'referral', label: 'Referral' },
-              { k: 'followup', label: 'Follow-up visit' },
-              { k: 'otherOutcome', label: 'Other' },
-            ],
-          },
-        ],
-        title_: (e) => PHP.ov(e, 'provider') || PHP.ov(e, 'office'),
-        sub: (e) => [PHP.fmtDate(e.date), e.provider && PHP.ov(e, 'office')].filter(Boolean).join(' · '),
-      },
-    },
-    {
-      id: 'supplements',
-      title: 'Supplements & Over-the-Counter',
-      optional: true,
-      blurb: 'Vitamins, herbs, non-prescription drugs',
-      kind: 'list',
-      info: {
-        what: 'Vitamins, herbs and non-prescription products you take.',
-        why: 'These can interact with prescriptions.',
-      },
-      list: {
-        key: 'main',
-        kind: 'current',
-        itemLabel: 'item',
-        fields: [
-          { k: 'name', label: 'Product', type: 'text', w: 'half' },
-          { k: 'dose', label: 'Dose', type: 'text', w: 'half' },
-          { k: 'freq', label: 'How often', type: 'text', w: 'half' },
-          { k: 'purpose', label: 'For', type: 'text', w: 'half' },
-        ],
-        title_: (e) => e.name,
-        sub: (e) => [e.dose, e.freq].filter(Boolean).join(' · '),
-      },
-    },
-    {
       id: 'hospital',
       title: 'Hospital Stays',
       optional: true,
@@ -779,30 +715,6 @@
       ],
     },
     {
-      id: 'vitals',
-      title: 'Vitals Log',
-      optional: true,
-      blurb: 'Blood pressure, weight, glucose',
-      kind: 'list',
-      info: { what: 'Readings you take at home.', why: 'Trends over time help your doctor adjust treatment.' },
-      list: {
-        key: 'main',
-        kind: 'history',
-        itemLabel: 'reading',
-        sortBy: 'date',
-        fields: [
-          { k: 'date', label: 'Date', type: 'date', w: 'half' },
-          { k: 'bp', label: 'Blood pressure', type: 'text', w: 'half', ph: '120/80' },
-          { k: 'pulse', label: 'Pulse', type: 'number', w: 'third' },
-          { k: 'weight', label: 'Weight', type: 'number', units: ['lb', 'kg'], w: 'third' },
-          { k: 'glucose', label: 'Glucose', type: 'number', w: 'third' },
-          { k: 'notes', label: 'Notes', type: 'text', w: 'full' },
-        ],
-        title_: (e) => [e.bp && 'BP ' + e.bp, e.pulse && 'Pulse ' + e.pulse].filter(Boolean).join(' · ') || PHP.fmtDate(e.date),
-        sub: (e) => [PHP.fmtDate(e.date), e.weight && `${e.weight} ${e.weightUnit || 'lb'}`, e.glucose && 'Glucose ' + e.glucose].filter(Boolean).join(' · '),
-      },
-    },
-    {
       id: 'devices',
       title: 'Devices & Implants',
       optional: true,
@@ -877,7 +789,6 @@
     'reproductive', //    [after Medical History]
     'allergies',
     'meds',
-    'supplements', //     [after Medications]
     'surgeries',
     'immunizations', //   [after Surgeries]
     'screenings', //      [after Surgeries]
@@ -891,8 +802,6 @@
     'providers',
     'insurance',
     'emergency',
-    'vitals', //          [with the logs]
-    'appointments', //    [just before Notes]
     'notes', // always last
   ];
   const defined = new Map(SECTIONS.map((s, i) => [s.id, i]));
@@ -1042,6 +951,56 @@
         });
         delete b.lists.emergency;
       }
+    }
+
+    // Supplements, the Appointment Log and the Vitals Log left the profile (tracking belongs in the Health Log).
+    // Supplements become over-the-counter medications; visits and readings become dated notes.
+    // The original entries are kept under _retired so the Health Log can bring them in with their detail.
+    const retire = (id) => {
+      const arr = ((d[id] && d[id].lists && d[id].lists.main) || []).filter((e) => e && typeof e === 'object');
+      delete d[id];
+      if (!arr.length) return [];
+      d._retired = d._retired || {};
+      d._retired[id] = (d._retired[id] || []).concat(JSON.parse(JSON.stringify(arr)));
+      return arr;
+    };
+    const filled = (e, keys) => keys.some((k) => PHP.isFilled(e[k]));
+    if (d.supplements) {
+      // Medication steps below turn dose, frequency and purpose into their medication boxes
+      const sups = retire('supplements').filter((e) => filled(e, ['name', 'dose', 'freq', 'purpose']));
+      if (sups.length) {
+        const meds = list('meds');
+        sups.forEach((e) => meds.push({ id: e.id, current: true, name: e.name, type: 'Over-the-counter', dose: e.dose, freq: e.freq, purpose: e.purpose }));
+      }
+    }
+    if (d.appointments) {
+      const OUTCOMES = { rx: 'New prescription', medChange: 'Medication change', dx: 'New diagnosis', tests: 'Tests or labs ordered', referral: 'Referral', followup: 'Follow-up visit', otherOutcome: 'Other' };
+      retire('appointments').forEach((e) => {
+        const who = [PHP.ov(e, 'provider'), PHP.ov(e, 'office')].filter((x) => PHP.isFilled(x));
+        const outcomes = Object.keys(OUTCOMES)
+          .filter((k) => e[k] === true || PHP.isFilled(e[k + 'Note']))
+          .map((k) => (PHP.isFilled(e[k + 'Note']) ? `${OUTCOMES[k]} (${String(e[k + 'Note']).trim()})` : OUTCOMES[k]));
+        const lines = [
+          who.length ? 'Appointment: ' + (who.length > 1 ? `${who[0]} at ${who[1]}` : who[0]) : 'Appointment',
+          PHP.isFilled(e.notes) && e.notes,
+          outcomes.length && 'From this visit: ' + outcomes.join(', '),
+        ].filter(Boolean);
+        if (!who.length && !PHP.isFilled(e.notes) && !outcomes.length) return;
+        list('notes').push({ id: e.id, date: e.date || '', type: 'Other', typeOther: 'Appointment', text: lines.join('\n') });
+      });
+    }
+    if (d.vitals) {
+      retire('vitals').forEach((e) => {
+        const parts = [
+          PHP.isFilled(e.bp) && 'Blood pressure ' + e.bp,
+          PHP.isFilled(e.pulse) && 'pulse ' + e.pulse,
+          PHP.isFilled(e.weight) && `weight ${e.weight} ${e.weightUnit || 'lb'}`,
+          PHP.isFilled(e.glucose) && 'glucose ' + e.glucose,
+        ].filter(Boolean);
+        if (!parts.length && !PHP.isFilled(e.notes)) return;
+        const text = [parts.length && 'Reading: ' + parts.join(', '), PHP.isFilled(e.notes) && e.notes].filter(Boolean).join('\n');
+        list('notes').push({ id: e.id, date: e.date || '', type: 'Other', typeOther: 'Home reading', text });
+      });
     }
 
     // Medications: history merged in, "For" moved to notes

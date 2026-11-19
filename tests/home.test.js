@@ -77,7 +77,7 @@ const clickText = (p, sel, text) =>
   ok((await page.$eval('#homePrimary', (e) => e.textContent)) === 'Update Profile', 'returning user sees Update Profile');
   ok((await page.$eval('#homeSub', (e) => e.textContent)) === 'Welcome back, Margaret.', 'greets by first name');
   const sec = await page.$$eval('#homeSecondary button', (bs) => bs.map((b) => b.textContent));
-  ok(sec.join() === 'Log Appointment,Add a Note,Save PDF', 'secondary options: ' + sec.join(', '));
+  ok(sec.join() === 'Add a Note,Save PDF', 'secondary options: ' + sec.join(', '));
   await page.screenshot({ path: OUT + '/home-4-returning.png' });
 
   await clickText(page, '#homeSecondary button', 'Add a Note');
@@ -88,17 +88,6 @@ const clickText = (p, sel, text) =>
     focus: document.activeElement.closest('#sec-notes') !== null,
   }));
   ok((await vis(page, '#formView')) && note.editing && note.open && note.focus, 'Add a Note opens a new note in the form');
-  await page.click('#homeBtn');
-  await wait(200);
-  await page.evaluate(() => { PHP._debug.state.added = []; });
-  await clickText(page, '#homeSecondary button', 'Log Appointment');
-  await wait(300);
-  const appt = await page.evaluate(() => ({
-    added: PHP._debug.state.added.includes('appointments'),
-    editing: !!document.querySelector('#sec-appointments .entry.editing'),
-    date: PHP._debug.state.data.appointments.lists.main.slice(-1)[0].date,
-  }));
-  ok(appt.added && appt.editing && appt.date === (await page.evaluate(() => PHP.todayISO())), 'Log Appointment adds the section and a dated entry');
   await page.click('#homeBtn');
   await wait(200);
 

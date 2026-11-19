@@ -8,7 +8,7 @@
   // timeline switch are remembered on this device.
   const PRESETS = [
     { id: 'custom', label: 'Choose sections' },
-    { id: 'doctor', label: 'New doctor', row: 'special', skip: ['notes', 'appointments', 'vitals'] },
+    { id: 'doctor', label: 'New doctor', row: 'special', skip: ['notes'] },
     { id: 'emergency', label: 'Emergency summary', row: 'special', fixed: true },
     { id: 'wallet', label: 'Wallet card', row: 'special', fixed: true },
   ];

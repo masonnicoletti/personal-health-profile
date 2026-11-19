@@ -161,35 +161,10 @@
           ]),
         },
       },
-      appointments: {
-        lists: {
-          main: L([
-            {
-              date: '2026-09-12',
-              office: 'Albemarle Family Medicine',
-              provider: 'Dr. Anita Patel',
-              notes: 'Annual physical. Blood pressure a little high (142/88).',
-              tests: true,
-              testsNote: 'A1c and lipid panel',
-              followup: true,
-              followupNote: 'December 4',
-            },
-            {
-              date: '2026-07-08',
-              office: 'UVA Endocrinology',
-              provider: 'Dr. Linh Nguyen',
-              medChange: true,
-              medChangeNote: 'Metformin timing moved to meals',
-              referral: true,
-              referralNote: 'Podiatry for foot check',
-            },
-          ]),
-        },
-      },
       vision: { values: { glasses: 'Glasses', rx: 'Reading +2.00', eyeExam: '2026-03-', eyeConditions: 'Early cataract, left eye' } },
       reproductive: { values: { pregnancies: '2', births: '2', menopause: 'Yes', menopauseAge: '51', hormones: 'No', mammogram: '2026-02-', boneDensity: '2024-06-' } },
     },
-    added: ['immunizations', 'appointments', 'reproductive', 'vision'],
+    added: ['immunizations', 'reproductive', 'vision'],
     open: { basic: true },
   });
 })();
