@@ -18,7 +18,16 @@ Personal information, medical history (current and past conditions), allergies, 
 
 Under Additional Sections you can add: reproductive health, immunizations, tests and screenings, hospital stays, devices and implants, vision, hearing, and dental. Each one appears next to the section it relates to (for example, immunizations after surgeries), and notes and questions always stays last.
 
-Day-to-day tracking (appointments, symptoms, readings, supplements over time) belongs in the separate Health Log, which is in development.
+## Health Log (preview)
+
+A separate tool for tracking health over time: appointments, conditions, illnesses, symptoms, medications and supplements (with dose changes), procedures, vitals and measurements, lab results, a daily check-in (mood, energy, stress, pain, sleep) and trackers you define yourself.
+
+- **Trends** charts each thing you log, with typical ranges and averages.
+- **Timeline** shows conditions, medications, illnesses, visits and symptoms on one set of dates.
+- **Insights** looks for things that tend to go together (for example headaches the day after alcohol, or blood pressure after starting a medication), allowing for slow changes over time and for checking many things at once. These are associations, not causes.
+- **Report** makes a PDF summary for an appointment, or a spreadsheet of every entry.
+
+It is kept apart from the Profile and is saved only in this browser (IndexedDB), with its own backup file. Turn it on in **Settings → Health Log preview**. It is planned to become a subscription feature with an account and end-to-end encrypted sync.
 
 Save PDF offers the full profile, a "New doctor" version, a one-page emergency summary, a fold-over wallet card, or sections you choose.
 
@@ -58,6 +67,7 @@ npm test
 | `js/main.js` | Starts the app |
 | `js/pdf.js` | PDF output: full profile, emergency summary and wallet card |
 | `js/sample.js` | Fictional sample profile used by the tests (not loaded by the app) |
+| `js/log/` | The Health Log: entry types and metrics (`schema.js`), saving (`store.js`), analytics, charts, screens and report. Loaded the first time the log opens |
 | `manifest.webmanifest`, `icons/` | Lets people install it to their Home Screen like an app |
 | `sw.js` | Offline support. Caches only the app's own files, never health information |
 | `vendor/` | [jsPDF](https://github.com/parallax/jsPDF) 2.5.1 and [jsPDF-AutoTable](https://github.com/simonbengtsson/jsPDF-AutoTable) 3.8.2 (MIT) create the PDF; [PDF.js](https://github.com/mozilla/pdf.js) 3.11.174 (Apache 2.0) draws the preview. Included so the app works offline |

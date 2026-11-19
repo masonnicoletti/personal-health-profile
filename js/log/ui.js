@@ -1,0 +1,851 @@
+/* Health Log: screens
+ * Tabs: Today, History, Things I track, Trends, Timeline, Insights. Entries open in a dialog built from
+ * js/log/schema.js with the Profile's field builder (A.fieldGrid), so the two look and behave alike.
+ * Plain wording, large tap targets, no icons (the app's design conventions).
+ */
+(function () {
+  const PHP = window.PHP;
+  const L = PHP.log;
+  const A = PHP.app;
+  const AN = L.an;
+  const CH = L.chart;
+  const { h, btn, toast, $, getMeta, setMeta, plural } = A;
+
+  const TABS = [
+    ['today', 'Today'],
+    ['history', 'History'],
+    ['tracking', 'Things I track'],
+    ['trends', 'Trends'],
+    ['timeline', 'Timeline'],
+    ['insights', 'Insights'],
+  ];
+  const RANGES = [
+    [30, '30 days'],
+    [90, '90 days'],
+    [365, '1 year'],
+    [0, 'All'],
+  ];
+  let tab = TABS.some(([id]) => id === getMeta().logTab) ? getMeta().logTab : 'today';
+  let rangeDays = [30, 90, 365, 0].includes(getMeta().logRange) ? getMeta().logRange : 90;
+  let started = false;
+  let quiet = false; // set while this screen saves its own typing, so it isn't redrawn under the cursor
+  let ctxCache = null;
+  const ctx = () => ctxCache || (ctxCache = AN.build(L.all()));
+
+  const pad = (n) => String(n).padStart(2, '0');
+  const nowAt = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+  const sortKey = (r) => String(r.at || '');
+  const EVENT_KINDS = L.KINDS.filter((k) => !k.track).map((k) => k.id);
+  const TRACK_KINDS = L.KINDS.filter((k) => k.track).map((k) => k.id);
+
+  /* ---------- Start ---------- */
+  L.start = async function () {
+    if (!started) {
+      started = true;
+      await L.open();
+      $('#logTabs').replaceChildren(
+        ...TABS.map(([id, label]) => h('button', { type: 'button', role: 'tab', class: 'log-tab', id: 'logtab-' + id, 'aria-controls': 'logMain', text: label, onclick: () => setTab(id) }))
+      );
+      $('#logHomeBtn').addEventListener('click', A.goHome);
+      $('#logSettingsBtn').addEventListener('click', openSettings);
+      $('#logReportBtn').addEventListener('click', () => L.report.open());
+      L.onChange(() => {
+        ctxCache = null;
+        if (!quiet) render();
+      });
+    }
+    ctxCache = null;
+    render();
+  };
+
+  function setTab(id) {
+    tab = id;
+    setMeta({ logTab: id });
+    render();
+    window.scrollTo({ top: 0 });
+  }
+
+  function render() {
+    TABS.forEach(([id]) => {
+      const b = $('#logtab-' + id);
+      if (b) b.setAttribute('aria-selected', String(id === tab));
+      // On a phone the tabs scroll sideways: keep the chosen one in view
+      if (b && id === tab && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    });
+    $('#logStatus').textContent = L.memoryOnly() ? 'Not saving' : 'Saved on this device';
+    const main = $('#logMain');
+    main.replaceChildren();
+    ({ today, history, tracking, trends, timeline, insights })[tab](main);
+  }
+  L.render = render;
+
+  /* ---------- Small pieces ---------- */
+  const card = (title, ...kids) => h('section', { class: 'card log-card' }, title && h('h2', { text: title }), ...kids);
+  const empty = (title, text) => h('div', { class: 'log-empty' }, h('b', { text: title }), h('p', { text: text }));
+  const notice = (title, text, actions) => h('div', { class: 'notice' }, h('div', { class: 'notice-txt' }, h('b', { text: title }), h('p', { text: text })), actions && h('div', { class: 'notice-actions' }, actions));
+
+  function row(r, { showKind, extra } = {}) {
+    const K = L.kind(r.kind);
+    return h(
+      'div',
+      { class: 'log-row' },
+      h(
+        'button',
+        { type: 'button', class: 'log-row-main', onclick: () => openEditor(r) },
+        h('span', { class: 't', text: K.title(r) }),
+        h('span', { class: 's', text: [showKind && K.label, K.sub(r)].filter(Boolean).join(' · ') })
+      ),
+      extra && h('span', { class: 'log-row-actions' }, extra)
+    );
+  }
+
+  // A single-choice row of buttons (time range, etc.)
+  function choiceRow(label, options, value, onPick) {
+    return h(
+      'div',
+      { class: 'log-filters', role: 'radiogroup', 'aria-label': label },
+      options.map(([v, text]) =>
+        h('button', { type: 'button', role: 'radio', class: 'preset', 'aria-checked': String(v === value), text, onclick: () => onPick(v) })
+      )
+    );
+  }
+  const rangeRow = () =>
+    choiceRow('Time range', RANGES, rangeDays, (v) => {
+      rangeDays = v;
+      setMeta({ logRange: v });
+      render();
+    });
+  function bounds(c) {
+    const to = c.tdn;
+    if (rangeDays) return [to - rangeDays + 1, to];
+    let first = to - 30;
+    c.series.forEach((s) => s.daily.forEach((_, d) => (first = Math.min(first, d))));
+    c.items.forEach((it) => /^\d{4}-\d{2}-\d{2}/.test(it.at || '') && (first = Math.min(first, AN.dnum(it.at))));
+    return [first, to];
+  }
+
+  function select(label, options, value, onChange, cls = 'f') {
+    const id = 'ls' + A.nextId();
+    const sel = h('select', { id }, options.map(([v, t]) => h('option', { value: v, text: t })));
+    sel.value = String(value);
+    sel.addEventListener('change', () => onChange(sel.value));
+    return h('div', { class: cls }, h('label', { for: id, text: label }), sel);
+  }
+
+  /* ---------- Entry dialog ---------- */
+  let dlg;
+  function dialog() {
+    if (!dlg) {
+      dlg = h('dialog', { class: 'panel log-dialog', 'aria-labelledby': 'logDlgTitle' });
+      document.body.append(dlg);
+    }
+    return dlg;
+  }
+  const deps = (id) => L.all().filter((r) => r.item === id);
+
+  function openEditor(rec) {
+    const isNew = !rec.id || !L.get(rec.id);
+    const obj = JSON.parse(JSON.stringify(rec));
+    const K = L.kind(obj.kind);
+    const atField = K.fields.find((f) => f.k === 'at');
+    if (isNew && !obj.at && atField && !K.track) obj.at = atField.type === 'datetime' ? nowAt() : PHP.todayISO();
+    if (obj.kind === 'measure' && !obj.unit && L.metric(obj.metric)) obj.unit = L.metric(obj.metric).units[0];
+    const d = dialog();
+    const body = h('div');
+    const sig = () => K.fields.filter((f) => f.redraw).map((f) => obj[f.k] || '').join('|');
+    let last = sig();
+    const draw = () => body.replaceChildren(A.fieldGrid(K.fields, obj, changed));
+    function changed() {
+      const now = sig();
+      if (now === last) return;
+      last = now;
+      // A different measurement brings its own units
+      if (obj.kind === 'measure') obj.unit = (L.metric(obj.metric) || { units: [''] }).units[0];
+      if (obj.kind === 'track') delete obj.value;
+      draw();
+    }
+    draw();
+    const title = isNew ? K.label : 'Edit ' + K.label.charAt(0).toLowerCase() + K.label.slice(1);
+    const save = async () => {
+      const filled = K.fields.some((f) => f.k !== 'at' && f.k !== 'item' && f.k !== 'metric' && PHP.fieldFilled(f, obj));
+      if (!filled || (K.track && !PHP.isFilled(obj.name))) {
+        d.querySelector('.log-dlg-msg').textContent = K.track ? 'Add a name first.' : 'Fill in at least one box first.';
+        return;
+      }
+      if ((obj.kind === 'dose' || obj.kind === 'track') && !obj.item) {
+        d.querySelector('.log-dlg-msg').textContent = 'Choose which one first.';
+        return;
+      }
+      d.close();
+      await L.save(obj);
+      toast(isNew ? 'Added.' : 'Saved.', () => L.undo());
+    };
+    const del = async () => {
+      const kids = deps(obj.id);
+      const what = K.title(obj);
+      const ok = await A.askConfirm(
+        `Delete ${what}?`,
+        kids.length ? `Its ${kids.length} ${plural('entry', kids.length)} (dose changes or tracker values) will be deleted too.` : 'This entry will be deleted.',
+        'Delete',
+        true
+      );
+      if (!ok) return;
+      d.close();
+      await L.remove([obj.id, ...kids.map((k) => k.id)]);
+      toast('Deleted.', () => L.undo());
+    };
+    d.replaceChildren(
+      h(
+        'form',
+        { method: 'dialog', class: 'dialog-body', onsubmit: (e) => (e.preventDefault(), save()) },
+        h('div', { class: 'panel-head' }, h('h2', { id: 'logDlgTitle', text: title }), h('button', { value: 'cancel', class: 'btn ghost', formnovalidate: true, text: 'Cancel', onclick: (e) => (e.preventDefault(), d.close()) })),
+        body,
+        h('p', { class: 'log-dlg-msg', role: 'alert' }),
+        h(
+          'div',
+          { class: 'dialog-actions' },
+          !isNew && h('button', { type: 'button', class: 'link danger', text: 'Delete', onclick: del }),
+          h('span', { class: 'spacer' }),
+          h('button', { type: 'submit', class: 'btn primary', text: 'Save' })
+        )
+      )
+    );
+    d.showModal();
+    const first = body.querySelector('input:not([type=date]):not([type=time]), select, textarea');
+    if (first && isNew) first.focus();
+  }
+  L.openEditor = openEditor;
+
+  // What to log: everything, grouped
+  function openPicker() {
+    const d = dialog();
+    const hasMeds = L.byKind('med', 'supplement').length > 0;
+    const hasTrackers = L.byKind('tracker').length > 0;
+    const pick = (kind) => () => {
+      d.close();
+      if (kind === 'dose') return openEditor({ kind: 'dose', at: PHP.todayISO() });
+      openEditor({ kind });
+    };
+    const opt = (K) => {
+      const off = (K.id === 'dose' && !hasMeds) || (K.id === 'track' && !hasTrackers);
+      return h(
+        'button',
+        { type: 'button', class: 'setting', disabled: off, onclick: pick(K.id) },
+        h('b', { text: K.label }),
+        h('span', { text: off ? (K.id === 'dose' ? 'Add a medication or supplement first.' : 'Add a custom tracker first.') : K.blurb })
+      );
+    };
+    d.replaceChildren(
+      h(
+        'div',
+        { class: 'dialog-body' },
+        h('div', { class: 'panel-head' }, h('h2', { id: 'logDlgTitle', text: 'Log something' }), h('button', { type: 'button', class: 'btn ghost', text: 'Close', onclick: () => d.close() })),
+        h('p', { class: 'log-group-label', text: 'Something that happened' }),
+        h('div', { class: 'settings-list picker' }, L.KINDS.filter((k) => !k.track).map(opt)),
+        h('p', { class: 'log-group-label', text: 'Something to keep track of' }),
+        h('div', { class: 'settings-list picker' }, L.KINDS.filter((k) => k.track).map(opt))
+      )
+    );
+    d.showModal();
+  }
+  L.openPicker = openPicker;
+
+  /* ---------- Today ---------- */
+  function today(main) {
+    const day = PHP.todayISO();
+    if (L.memoryOnly()) main.append(notice('This browser is not letting the Health Log save', 'Entries will be lost when this page closes. Private browsing can cause this.'));
+    const n = L.retiredFromProfile();
+    if (n && !getMeta().logImportDone)
+      main.append(
+        notice('Bring in your earlier logs', `Your profile kept ${n} appointment, vitals or supplement ${plural('entry', n)} from before the Health Log. Copy them in?`, [
+          btn('primary', 'Bring them in', async () => {
+            setMeta({ logImportDone: 1 });
+            const k = await L.importRetired();
+            toast(`${k} ${plural('entry', k)} added.`);
+          }),
+          btn('ghost', 'No thanks', () => {
+            setMeta({ logImportDone: 1 });
+            render();
+          }),
+        ])
+      );
+
+    // Quick logging: the things logged most recently, one tap to start a new entry
+    const seen = new Set();
+    const quick = [];
+    L.all()
+      .filter((r) => ['symptom', 'measure', 'track', 'lab'].includes(r.kind))
+      .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
+      .forEach((r) => {
+        const key = r.kind + '|' + (r.name || r.metric + (r.metricOther || '') || r.item || '').toLowerCase();
+        if (seen.has(key) || quick.length >= 8) return;
+        seen.add(key);
+        const tpl = { kind: r.kind };
+        ['name', 'metric', 'metricOther', 'unit', 'unitOther', 'item', 'context', 'where'].forEach((k) => r[k] && (tpl[k] = r[k]));
+        quick.push(h('button', { type: 'button', class: 'chip', text: L.kind(r.kind).title(r), onclick: () => openEditor(tpl) }));
+      });
+    main.append(
+      card(
+        null,
+        h('div', { class: 'log-hero' }, h('div', {}, h('h2', { text: 'Log something' }), h('p', { class: 'sub', text: 'A symptom, a reading, a visit, a dose change. It takes a few seconds.' })), btn('primary big', '+ Log something', openPicker)),
+        quick.length ? h('div', {}, h('p', { class: 'log-group-label', text: 'Again' }), h('div', { class: 'chips' }, quick)) : null
+      )
+    );
+
+    // Daily check-in, saved as you tap
+    const existing = L.byKind('checkin').find((r) => L.dayOf(r) === day);
+    const obj = existing ? JSON.parse(JSON.stringify(existing)) : { kind: 'checkin', at: day };
+    const fields = L.kind('checkin').fields.filter((f) => f.k !== 'at');
+    let timer;
+    const status = h('span', { class: 'sub log-saved', 'aria-live': 'polite' });
+    const store = async () => {
+      if (!obj.id && !fields.some((f) => PHP.fieldFilled(f, obj))) return;
+      quiet = true;
+      const p = L.save(obj, { undoable: false });
+      quiet = false;
+      const saved = await p;
+      obj.id = saved.id;
+      status.textContent = 'Saved';
+    };
+    main.append(
+      card(
+        null,
+        h('div', { class: 'log-card-head' }, h('h2', { text: "Today's check-in" }), status),
+        h('p', { class: 'sub', text: 'Tap a number for each. Skip any you like. A few seconds a day is what lets Insights find patterns.' }),
+        A.fieldGrid(fields, obj, () => {
+          status.textContent = '';
+          clearTimeout(timer);
+          timer = setTimeout(store, 500);
+        })
+      )
+    );
+
+    // Today's entries and what is coming up
+    const todays = L.all()
+      .filter((r) => EVENT_KINDS.includes(r.kind) && r.kind !== 'checkin' && L.dayOf(r) === day)
+      .sort((a, b) => (sortKey(a) < sortKey(b) ? 1 : -1));
+    main.append(card('Logged today', todays.length ? h('div', { class: 'log-list' }, todays.map((r) => row(r, { showKind: true }))) : empty('Nothing yet today', 'What you log appears here.')));
+    const soon = L.byKind('appointment')
+      .flatMap((r) => [r.at && L.dayOf(r) > day && { r, d: L.dayOf(r), what: L.kind('appointment').title(r) }, r.followUp && r.followUp >= day && { r, d: r.followUp, what: `Next visit: ${L.kind('appointment').title(r)}` }])
+      .filter(Boolean)
+      .sort((a, b) => (a.d < b.d ? -1 : 1));
+    if (soon.length)
+      main.append(
+        card(
+          'Coming up',
+          h(
+            'div',
+            { class: 'log-list' },
+            soon.slice(0, 5).map((x) => h('div', { class: 'log-row' }, h('button', { type: 'button', class: 'log-row-main', onclick: () => openEditor(x.r) }, h('span', { class: 't', text: x.what }), h('span', { class: 's', text: PHP.fmtDate(x.d) }))))
+          )
+        )
+      );
+  }
+
+  /* ---------- History ---------- */
+  const hist = { kind: '', q: '', days: 90, limit: 100 };
+  function history(main) {
+    const listBox = h('div', { class: 'log-list' });
+    const draw = () => {
+      // A search looks through everything, whatever the time range
+      const q = hist.q.trim().toLowerCase();
+      const from = hist.days && !q ? AN.dstr(AN.dnum(PHP.todayISO()) - hist.days + 1) : '';
+      const recs = L.all()
+        .filter((r) => EVENT_KINDS.includes(r.kind) && (!hist.kind || r.kind === hist.kind))
+        .filter((r) => !from || !r.at || L.dayOf(r) >= from)
+        .filter((r) => !q || JSON.stringify(Object.values(r)).toLowerCase().includes(q) || L.kind(r.kind).title(r).toLowerCase().includes(q))
+        .sort((a, b) => (sortKey(a) < sortKey(b) ? 1 : -1));
+      if (!recs.length) return listBox.replaceChildren(empty('Nothing found', L.isEmpty() ? 'Entries you log appear here, newest first.' : 'Try a different type, word or time range.'));
+      const out = [];
+      let lastDay = null;
+      recs.slice(0, hist.limit).forEach((r) => {
+        const d = L.dayOf(r);
+        if (d !== lastDay) out.push(h('h3', { class: 'log-day', text: d ? PHP.fmtDate(d) : 'No date' }));
+        lastDay = d;
+        out.push(row(r, { showKind: true }));
+      });
+      if (recs.length > hist.limit)
+        out.push(
+          btn('ghost', `Show more (${recs.length - hist.limit} left)`, () => {
+            hist.limit += 200;
+            draw();
+          })
+        );
+      listBox.replaceChildren(...out);
+    };
+    const search = h('input', { type: 'search', id: 'logSearch', placeholder: 'Search', 'aria-label': 'Search entries' });
+    search.value = hist.q;
+    search.addEventListener('input', () => {
+      hist.q = search.value;
+      hist.limit = 100;
+      draw();
+    });
+    main.append(
+      card(
+        'History',
+        h(
+          'div',
+          { class: 'grid log-controls' },
+          h('div', { class: 'f third' }, h('label', { for: 'logSearch', text: 'Search' }), search),
+          select('Type', [['', 'Everything']].concat(L.KINDS.filter((k) => !k.track).map((k) => [k.id, k.label])), hist.kind, (v) => ((hist.kind = v), (hist.limit = 100), draw()), 'f third'),
+          select('Time range', [[30, 'Last 30 days'], [90, 'Last 90 days'], [365, 'Last year'], [0, 'All time']], hist.days, (v) => ((hist.days = +v), (hist.limit = 100), draw()), 'f third')
+        ),
+        listBox
+      )
+    );
+    draw();
+  }
+
+  /* ---------- Things I track ---------- */
+  const TRACK_TITLES = { condition: 'Conditions', med: 'Medications', supplement: 'Supplements', tracker: 'Custom trackers' };
+  const TRACK_HELP = {
+    condition: 'Diagnoses and long-term conditions, with when they started.',
+    med: 'What you take, with dose changes over time. Used by Insights to compare before and after a change.',
+    supplement: 'Vitamins, minerals and herbs, with when you started and stopped.',
+    tracker: 'Anything else you want to follow: coffee, alcohol, exercise, screen time.',
+  };
+  function tracking(main) {
+    TRACK_KINDS.forEach((kind) => {
+      const K = L.kind(kind);
+      const all = L.byKind(kind).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+      const cur = all.filter(K.current);
+      const past = all.filter((r) => !K.current(r));
+      const extra = (r) => {
+        if (kind === 'med' || kind === 'supplement') {
+          const dose = L.currentDose(r);
+          return btn('ghost small', 'Change dose', () => openEditor({ kind: 'dose', item: r.id, at: PHP.todayISO(), strength: dose.strength, unit: dose.unit, unitOther: dose.unitOther, freq: dose.freq, freqOther: dose.freqOther }));
+        }
+        if (kind === 'tracker') return btn('ghost small', 'Log', () => openEditor({ kind: 'track', item: r.id }));
+        return null;
+      };
+      main.append(
+        card(
+          null,
+          h('div', { class: 'log-card-head' }, h('h2', { text: TRACK_TITLES[kind] }), btn('ghost', '+ Add', () => openEditor({ kind }))),
+          h('p', { class: 'sub', text: TRACK_HELP[kind] }),
+          cur.length ? h('div', { class: 'log-list' }, cur.map((r) => row(r, { extra: extra(r) }))) : !past.length ? empty('None yet', '') : null,
+          past.length ? h('details', { class: 'log-past' }, h('summary', { text: `Past (${past.length})` }), h('div', { class: 'log-list' }, past.map((r) => row(r)))) : null
+        )
+      );
+    });
+  }
+
+  /* ---------- Trends ---------- */
+  const GROUP_ORDER = ['vital', 'measure', 'checkin', 'symptom', 'tracker', 'lab'];
+  const GROUP_TITLES = { vital: 'Vitals', measure: 'Measurements', checkin: 'Daily check-in', symptom: 'Symptoms', tracker: 'Custom trackers', lab: 'Lab results' };
+  function trends(main) {
+    main.append(rangeRow());
+    const c = ctx();
+    const [from, to] = bounds(c);
+    const list = AN.seriesList(c).filter((s) => s.group !== 'on' && s.id !== 'm:bp2' && !s.id.startsWith('sx:'));
+    if (!list.length) return main.append(card(null, empty('Nothing to chart yet', 'Log a few readings, symptoms or check-ins and they appear here as charts.')));
+    let any = false;
+    GROUP_ORDER.forEach((g) => {
+      const cards = list
+        .filter((s) => s.group === g)
+        .map((s) => trendCard(c, c.series.get(s.id), from, to))
+        .filter(Boolean);
+      if (!cards.length) return;
+      any = true;
+      main.append(h('h2', { class: 'log-section-title', text: GROUP_TITLES[g] }), ...cards);
+    });
+    if (!any) main.append(card(null, empty('Nothing in this time range', 'Choose a longer range above.')));
+  }
+
+  function tile(label, value, note) {
+    return h('div', { class: 'tile' }, h('span', { class: 'tile-label', text: label }), h('span', { class: 'tile-value', text: value }), note && h('span', { class: 'tile-note', text: note }));
+  }
+  const signed = (v, unit) => (v > 0 ? '+' : v < 0 ? '−' : '') + AN.fmt(Math.abs(v), unit);
+
+  function trendCard(c, s, from, to) {
+    const tr = AN.trend(c, s.id, from, to);
+    if (!tr || !tr.n) return null;
+    const box = h('div', { class: 'chart-box' });
+    const period = rangeDays ? `previous ${rangeDays} days` : '';
+    if (tr.type === 'bin') {
+      const sev = s.group === 'symptom' ? AN.trend(c, 'sx:' + s.id.slice(3), from, to) : null;
+      // Weekly counts (monthly over long ranges)
+      const monthly = to - from > 200;
+      const bars = [];
+      if (monthly) {
+        let d = from;
+        while (d <= to) {
+          const t = AN.dstr(d);
+          const next = AN.dnum(+t.slice(5, 7) === 12 ? `${+t.slice(0, 4) + 1}-01-01` : `${t.slice(0, 4)}-${pad(+t.slice(5, 7) + 1)}-01`);
+          const end = Math.min(to, next - 1);
+          bars.push({ d, end, v: tr.points.filter((p) => p.v === 1 && p.d >= d && p.d <= end).length, label: CH.dayLabel(d).replace(/^(\w+) \d+, /, '$1 ') });
+          d = next;
+        }
+      } else
+        for (let d = from; d <= to; d += 7) {
+          const end = Math.min(to, d + 6);
+          bars.push({ d, end, v: tr.points.filter((p) => p.v === 1 && p.d >= d && p.d <= end).length, label: 'Week of ' + CH.dayLabel(d) });
+        }
+      const el = card(
+        null,
+        h('div', { class: 'log-card-head' }, h('h3', { text: s.label })),
+        h(
+          'div',
+          { class: 'tiles' },
+          tile('Days with it', String(tr.n), tr.trackedDays ? `of ${tr.trackedDays} days with entries` : ''),
+          tile('Last time', tr.last ? PHP.fmtDate(tr.last) : '–'),
+          sev && sev.n ? tile('Average severity', AN.fmt(sev.mean) + ' of 10', `worst ${AN.fmt(sev.max)}`) : null
+        ),
+        h('p', { class: 'chart-y', text: monthly ? 'Days per month' : 'Days per week' }),
+        box,
+        CH.table([monthly ? 'Month' : 'Week', 'Days'], bars.slice().reverse().map((b) => [b.label, String(b.v)]))
+      );
+      CH.columns(box, { from, to, bars, label: `${s.label}, days per ${monthly ? 'month' : 'week'}` });
+      return el;
+    }
+    const bp = s.id === 'm:bp';
+    const unit = s.unit;
+    const rng = tr.range;
+    const flag = (v) => !!rng && ((rng[1] != null && v > rng[1]) || (rng[0] != null && v < rng[0]));
+    let series;
+    let title = s.label;
+    const tiles = [];
+    if (bp) {
+      title = 'Blood pressure';
+      const t2 = AN.trend(c, 'm:bp2', from, to);
+      series = [
+        { label: 'Top number', color: CH.C.series[0], dots: true, points: tr.points },
+        { label: 'Bottom number', color: CH.C.series[1], dots: true, points: t2 ? t2.points : [] },
+      ];
+      if (tr.n >= 10) series.push({ label: 'Top, 7-day average', color: CH.C.series[0], line: true, soft: true, points: tr.rolling }, { label: 'Bottom, 7-day average', color: CH.C.series[1], line: true, soft: true, points: t2 ? t2.rolling : [] });
+      tiles.push(tile('Latest', `${AN.fmt(tr.last)}/${t2 && t2.n ? AN.fmt(t2.last) : '–'} ${unit}`, PHP.fmtDate(tr.lastDay)), tile('Average', `${AN.fmt(tr.mean)}/${t2 && t2.n ? AN.fmt(t2.mean) : '–'}`, `${tr.n} ${plural('day', tr.n)}`));
+      const above = tr.above + (t2 ? t2.above : 0);
+      if (above) tiles.push(tile('Above typical range', `▲ ${above}`, `${plural('reading', above)} above 129/84`));
+    } else {
+      series = [{ label: s.group === 'checkin' || s.group === 'tracker' ? 'Each day' : 'Readings', color: tr.n >= 10 ? CH.C.soft : CH.C.series[0], dots: true, soft: tr.n >= 10, points: tr.points.map((p) => ({ ...p, out: flag(p.v) })) }];
+      if (tr.n >= 10) series.push({ label: '7-day average', color: CH.C.deep, line: true, points: tr.rolling });
+      tiles.push(tile('Latest', AN.fmt(tr.last, unit), PHP.fmtDate(tr.lastDay)), tile('Average', AN.fmt(tr.mean, unit), `range ${AN.fmt(tr.min)} to ${AN.fmt(tr.max)}`));
+      if (tr.above) tiles.push(tile('Above typical range', `▲ ${tr.above}`, plural('reading', tr.above)));
+      if (tr.below) tiles.push(tile('Below typical range', `▼ ${tr.below}`, plural('reading', tr.below)));
+    }
+    if (isFinite(tr.prevMean) && period) tiles.push(tile('Change', signed(tr.mean - tr.prevMean, unit), `average vs ${period}`));
+    const el = card(
+      null,
+      h('div', { class: 'log-card-head' }, h('h3', { text: title }), h('span', { class: 'sub', text: unit && unit !== 'of 10' ? unit : unit === 'of 10' ? '0 to 10' : '' })),
+      h('div', { class: 'tiles' }, tiles),
+      box,
+      CH.table(
+        ['Date', bp ? 'Top' : s.label].concat(bp ? ['Bottom'] : []),
+        tr.points
+          .slice()
+          .reverse()
+          .map((p) => [PHP.fmtDate(p.day), AN.fmt(p.v)].concat(bp ? [AN.fmt(c.series.has('m:bp2') ? c.series.get('m:bp2').daily.get(p.d) : NaN)] : []))
+      )
+    );
+    CH.line(box, { from, to, unit, band: bp ? null : rng, series, label: title });
+    return el;
+  }
+
+  /* ---------- Timeline ---------- */
+  let overlay = '';
+  function timeline(main) {
+    main.append(rangeRow());
+    const c = ctx();
+    const [from, to] = bounds(c);
+    const dn = (s) => (/^\d{4}-\d{2}-\d{2}/.test(s || '') ? AN.dnum(s.slice(0, 10)) : null);
+    const overlaps = (a, b) => a != null && a <= to && (b == null || b >= from);
+    const lanes = [];
+    const conds = L.byKind('condition')
+      .filter((r) => overlaps(dn(r.at), r.status === 'Resolved' ? dn(r.end) : null))
+      .map((r) => ({ label: r.name || 'Condition', start: dn(r.at), end: r.status === 'Resolved' ? dn(r.end) : null, tip: [r.status, 'since ' + PHP.fmtDate(r.at)].filter(Boolean).join(', ') }));
+    if (conds.length) lanes.push({ label: 'Conditions', rows: conds });
+    const meds = L.byKind('med', 'supplement')
+      .filter((r) => overlaps(dn(r.at), dn(r.end)))
+      .map((r) => ({
+        label: r.name || 'Medication',
+        start: dn(r.at),
+        end: dn(r.end),
+        tip: [L.doseText(L.currentDose(r)), PHP.isFilled(r.end) ? `${PHP.fmtDate(r.at)} to ${PHP.fmtDate(r.end)}` : 'since ' + PHP.fmtDate(r.at)].filter(Boolean).join(', '),
+        ticks: L.byKind('dose')
+          .filter((x) => x.item === r.id && dn(x.at) != null)
+          .map((x) => ({ d: dn(x.at), tip: 'Dose changed: ' + L.doseText(x) })),
+      }));
+    if (meds.length) lanes.push({ label: 'Medications and supplements', rows: meds });
+    const ill = L.byKind('illness')
+      .filter((r) => overlaps(dn(r.at), dn(r.end) || dn(r.at)))
+      .map((r) => ({ label: r.name || 'Illness', start: dn(r.at), end: dn(r.end) || dn(r.at), tip: L.kind('illness').sub(r) }));
+    if (ill.length) lanes.push({ label: 'Illnesses', rows: ill });
+    const dots = (kinds) =>
+      L.byKind(...kinds)
+        .filter((r) => dn(r.at) != null && dn(r.at) >= from && dn(r.at) <= to)
+        .map((r) => ({ d: dn(r.at), tip: L.kind(r.kind).title(r) + (r.reason ? ': ' + r.reason : '') }));
+    const visits = [
+      { label: 'Appointments', dots: dots(['appointment']) },
+      { label: 'Procedures', dots: dots(['procedure']) },
+    ].filter((r) => r.dots.length);
+    if (visits.length) lanes.push({ label: 'Visits and procedures', rows: visits });
+    const sym = AN.seriesList(c, { groups: ['symptom'], type: 'bin' })
+      .map((s) => ({ s, pts: AN.points(c, s.id, from, to).filter((p) => p.v === 1) }))
+      .filter((x) => x.pts.length)
+      .sort((a, b) => b.pts.length - a.pts.length)
+      .slice(0, 6)
+      .map(({ s, pts }) => ({
+        label: s.label,
+        dots: pts.map((p) => {
+          const sev = (c.series.get('sx:' + s.id.slice(3)) || { daily: new Map() }).daily.get(p.d);
+          return { d: p.d, tip: s.label + (sev != null ? `, severity ${sev}` : '') };
+        }),
+      }));
+    if (sym.length) lanes.push({ label: 'Symptoms', rows: sym });
+    lanes.forEach((l, i) => (l.color = CH.C.series[i]));
+    if (!lanes.length) return main.append(card(null, empty('Nothing to show yet', 'Conditions, medications, illnesses, visits and symptoms appear here on one timeline.')));
+    const box = h('div', { class: 'chart-box' });
+    main.append(card('Timeline', h('p', { class: 'sub', text: 'Bars show how long something lasted; dots are single days; dark marks on a medication are dose changes.' }), box));
+    CH.timeline(box, { from, to, lanes });
+
+    // A reading underneath, on the same dates
+    const nums = AN.seriesList(c, { type: 'num' }).filter((s) => s.id !== 'm:bp2');
+    if (nums.length) {
+      const sub = h('div', { class: 'chart-box' });
+      const drawOverlay = () => {
+        sub.replaceChildren();
+        const next = sub.nextSibling;
+        if (next && next.classList && next.classList.contains('legend')) next.remove();
+        if (!overlay || !c.series.get(overlay)) return;
+        const s = c.series.get(overlay);
+        const pts = AN.points(c, overlay, from, to);
+        if (!pts.length) return sub.append(empty('Nothing logged in this time range', ''));
+        CH.line(sub, { from, to, unit: s.unit, series: [{ label: s.label, color: CH.C.series[0], dots: true, points: pts }], label: s.label, height: 160 });
+      };
+      main.append(card('Compare with a reading', h('p', { class: 'sub', text: 'Shown on the same dates as the timeline above, to see what changed around the same time.' }), h('div', { class: 'grid' }, select('Reading', [['', 'Choose']].concat(nums.map((s) => [s.id, s.label])), overlay, (v) => ((overlay = v), drawOverlay()), 'f half')), sub));
+      drawOverlay();
+    }
+  }
+
+  /* ---------- Insights ---------- */
+  const tool = { change: '', date: '', outcome: '', win: 60, a: '', b: '', lag: 0 };
+  function insights(main) {
+    const c = ctx();
+    main.append(
+      card(
+        'Insights',
+        h('p', { text: 'The Health Log looks through your entries for things that tend to go together, like headaches after poor sleep, or blood pressure after a medication change.' }),
+        h('p', { class: 'caveat', text: AN.CAVEAT })
+      )
+    );
+    if (c.tracked.size < 14)
+      main.append(notice('Keep logging', `Patterns need a few weeks of entries; you have ${c.tracked.size} ${plural('day', c.tracked.size)} so far. A daily check-in helps most, because it tells the log what a normal day looks like.`));
+
+    // Patterns found
+    if (!c.disc) c.disc = AN.discover(c);
+    const disc = c.disc;
+    const found = card(
+      'Patterns found',
+      disc.findings.length
+        ? h('div', { class: 'findings' }, disc.findings.slice(0, 12).map((f) => finding(c, f, disc)))
+        : empty('No clear patterns yet', disc.tested ? `${disc.tested} ${plural('comparison', disc.tested)} checked; none was clear enough to show. That can change as you log more.` : 'Not enough entries to compare yet.')
+    );
+    main.append(found);
+    main.append(beforeAfterTool(c), compareTool(c), howItWorks());
+  }
+
+  function finding(c, f, disc) {
+    const box = h('div', { class: 'chart-box small' });
+    const el = h(
+      'article',
+      { class: 'finding' },
+      h('span', { class: 'strength ' + (f.strength === 'Strong pattern' ? 'strong' : 'possible'), text: f.strength }),
+      h('p', { class: 'finding-text', text: f.sentence }),
+      box,
+      h(
+        'details',
+        { class: 'numbers' },
+        h('summary', { text: 'How sure is this?' }),
+        h('p', {
+          class: 'sub',
+          text: `Based on ${f.n} days. Out of ${disc.tested} comparisons checked, a pattern this strong would come up by chance less than ${f.q < 0.001 ? '0.1' : Math.max(0.1, Math.round(f.q * 1000) / 10)}% of the time (adjusted p-value ${f.q < 0.001 ? 'under 0.001' : f.q.toFixed(3)}). "Strong" means under 1% and at least 30 days.`,
+        })
+      )
+    );
+    if (f.type === 'corr') {
+      const r = AN.correlate(c, f.a, f.b, f.lag);
+      CH.scatter(box, { points: r.points, xLabel: f.aLabel, yLabel: f.bLabel + (f.lag ? (f.lag === 1 ? ', next day' : `, ${f.lag} days later`) : ''), xUnit: c.series.get(f.a).unit, yUnit: c.series.get(f.b).unit });
+    } else CH.compare(box, f.chart);
+    return el;
+  }
+
+  function beforeAfterTool(c) {
+    const out = h('div', { class: 'tool-result' });
+    const outcomes = AN.seriesList(c).filter((s) => s.group !== 'on');
+    const changes = c.changes.filter((ch) => ch.day >= AN.dstr(c.tdn - 3650));
+    if (!tool.change) tool.change = changes.length ? '0' : 'date';
+    if (!tool.outcome && outcomes.length) tool.outcome = outcomes[0].id;
+    const dateIn = h('input', { type: 'date', id: 'baDate' });
+    dateIn.value = tool.date;
+    const dateBox = h('div', { class: 'f third', hidden: tool.change !== 'date' }, h('label', { for: 'baDate', text: 'Date' }), dateIn);
+    const run = () => {
+      out.replaceChildren();
+      const ch = tool.change === 'date' ? null : changes[+tool.change];
+      const day = ch ? ch.day : tool.date;
+      if (!day || !tool.outcome) return out.append(h('p', { class: 'sub', text: 'Choose a change and something to look at.' }));
+      const r = AN.beforeAfter(c, tool.outcome, day, tool.win, ch ? ch.label : PHP.fmtDate(day));
+      if (!r) return;
+      const box = h('div', { class: 'chart-box small' });
+      out.append(h('p', { class: 'finding-text', text: r.sentence }), box);
+      if (r.enough) CH.compare(box, r.chart);
+      // The readings themselves, with the change marked by the gap between before and after
+      if (r.enough && r.series.type === 'num') {
+        const lb = h('div', { class: 'chart-box' });
+        out.append(lb);
+        const pts = AN.points(c, tool.outcome, r.from, r.to);
+        CH.line(lb, { from: r.from, to: r.to, unit: r.series.unit, label: r.series.label, height: 170, series: [{ label: 'Before', color: CH.C.series[1], dots: true, points: pts.filter((p) => p.d < r.at) }, { label: 'After', color: CH.C.series[0], dots: true, points: pts.filter((p) => p.d > r.at) }] });
+      }
+    };
+    dateIn.addEventListener('change', () => ((tool.date = dateIn.value), run()));
+    const el = card(
+      'Before and after a change',
+      h('p', { class: 'sub', text: 'Did something change after you started, stopped or changed a medicine? Compares the weeks before with the weeks after, allowing for any trend already under way.' }),
+      h(
+        'div',
+        { class: 'grid' },
+        select('Change', changes.map((ch, i) => [String(i), `${ch.title} (${PHP.fmtDate(ch.day)})`]).concat([['date', 'A date I choose']]), tool.change, (v) => ((tool.change = v), (dateBox.hidden = v !== 'date'), run()), 'f third'),
+        dateBox,
+        select('Look at', outcomes.map((s) => [s.id, s.label]), tool.outcome, (v) => ((tool.outcome = v), run()), 'f third'),
+        select('Weeks on each side', [[30, 'About 4 weeks'], [60, 'About 8 weeks'], [90, 'About 13 weeks']], tool.win, (v) => ((tool.win = +v), run()), 'f third')
+      ),
+      out
+    );
+    if (!outcomes.length) return card('Before and after a change', empty('Nothing to compare yet', 'Log readings, symptoms or check-ins first.'));
+    run();
+    return el;
+  }
+
+  function compareTool(c) {
+    const opts = AN.seriesList(c).filter((s) => s.group !== 'on');
+    if (opts.length < 2) return card('Compare two things', empty('Nothing to compare yet', 'Once you log two or more kinds of things, compare them here.'));
+    if (!tool.a) tool.a = opts[0].id;
+    if (!tool.b) tool.b = opts[1].id;
+    const out = h('div', { class: 'tool-result' });
+    const run = () => {
+      out.replaceChildren();
+      if (tool.a === tool.b) return out.append(h('p', { class: 'sub', text: 'Choose two different things.' }));
+      const r = AN.correlate(c, tool.a, tool.b, tool.lag);
+      out.append(h('p', { class: 'finding-text', text: r.sentence }));
+      if (!r.enough) return;
+      const box = h('div', { class: 'chart-box' });
+      out.append(box);
+      if (r.a.type === 'num' && r.b.type === 'num') CH.scatter(box, { points: r.points, xLabel: r.a.label, yLabel: r.b.label + (tool.lag ? (tool.lag === 1 ? ', next day' : ', 2 days later') : ''), xUnit: r.a.unit, yUnit: r.b.unit });
+      else {
+        // Group by whichever one is a yes/no
+        const byA = r.a.type === 'bin';
+        const grp = (want) => r.points.filter((p) => (byA ? p[0] : p[1]) === want).map((p) => (byA ? p[1] : p[0]));
+        const yes = grp(1);
+        const no = grp(0);
+        const other = byA ? r.b : r.a;
+        const which = byA ? r.a : r.b;
+        const val = (arr) => (other.type === 'bin' ? (100 * arr.filter((v) => v === 1).length) / Math.max(1, arr.length) : AN.stats.mean(arr));
+        CH.compare(box, { unit: other.type === 'bin' ? '% of days' : other.unit, rows: [{ label: `Without ${which.label.toLowerCase()}`, value: val(no), note: `${no.length} days` }, { label: `With ${which.label.toLowerCase()}`, value: val(yes), note: `${yes.length} days` }] });
+      }
+    };
+    const el = card(
+      'Compare two things',
+      h('p', { class: 'sub', text: 'Do two things move together? For example sleep and pain, or coffee and blood pressure. Compares them day by day, allowing for slow changes over the months.' }),
+      h(
+        'div',
+        { class: 'grid' },
+        select('First', opts.map((s) => [s.id, s.label]), tool.a, (v) => ((tool.a = v), run()), 'f third'),
+        select('Second', opts.map((s) => [s.id, s.label]), tool.b, (v) => ((tool.b = v), run()), 'f third'),
+        select('When', [[0, 'Same day'], [1, 'Second one the next day'], [2, 'Second one 2 days later']], tool.lag, (v) => ((tool.lag = +v), run()), 'f third')
+      ),
+      out
+    );
+    run();
+    return el;
+  }
+
+  function howItWorks() {
+    return h(
+      'details',
+      { class: 'card log-card how' },
+      h('summary', { text: 'How Insights works' }),
+      h('p', { text: 'Each day with any entry counts as a tracked day. On a tracked day, a symptom or yes/no tracker with no entry counts as not happening.' }),
+      h('p', { text: 'Numbers are compared as day-to-day ups and downs around their own 4-week average, so two things that both drift over months are not reported as linked.' }),
+      h('p', { text: 'Medication changes are checked by fitting the readings before and after with a trend line and looking for a jump at the change. Other changes nearby are allowed for, so one medicine does not get credit for another.' }),
+      h('p', { text: 'Many comparisons are checked at once, so some would look strong by luck. The Health Log adjusts for this (the Benjamini–Hochberg method) and only shows patterns that pass, and that are big enough to matter.' }),
+      h('p', { text: 'Everything is worked out on this device. Nothing is sent anywhere.' })
+    );
+  }
+
+  /* ---------- Settings for the log ---------- */
+  function openSettings() {
+    const d = dialog();
+    const fileIn = h('input', { type: 'file', accept: 'application/json,.json', hidden: true });
+    fileIn.addEventListener('change', async () => {
+      const f = fileIn.files[0];
+      fileIn.value = '';
+      if (!f) return;
+      try {
+        const recs = L.readBackup(await f.text());
+        const n = await L.merge(recs);
+        toast(`Backup restored: ${n} ${plural('entry', n)} added or updated.`);
+      } catch (e) {
+        toast('That file is not a Health Log backup.');
+      }
+    });
+    const hasSample = L.all().some((r) => /^s-\d+$/.test(r.id));
+    const item = (title, text, onclick, cls) => h('button', { type: 'button', class: 'setting' + (cls ? ' ' + cls : ''), onclick }, h('b', { text: title }), h('span', { text: text }));
+    d.replaceChildren(
+      h(
+        'div',
+        { class: 'dialog-body' },
+        h('div', { class: 'panel-head' }, h('h2', { id: 'logDlgTitle', text: 'Health Log settings' }), h('button', { type: 'button', class: 'btn ghost', text: 'Close', onclick: () => d.close() })),
+        h(
+          'div',
+          { class: 'settings-list' },
+          item('Save a backup', 'Download a copy of your Health Log. Your profile has its own backup.', () => {
+            d.close();
+            A.download(new Blob([L.backupJSON()], { type: 'application/json' }), `health-log-backup-${PHP.todayISO()}.json`);
+            toast('Backup file saved.');
+          }),
+          item('Restore from backup', 'Add the entries from a saved Health Log backup. Newer versions of an entry win.', () => {
+            d.close();
+            fileIn.click();
+          }),
+          hasSample
+            ? item('Remove the sample entries', 'Delete the made-up entries, keeping your own.', async () => {
+                d.close();
+                await L.remove(L.all().filter((r) => /^s-\d+$/.test(r.id)).map((r) => r.id));
+                toast('Sample entries removed.', () => L.undo());
+              })
+            : item('Try it with sample entries', 'Fill the log with a made-up year of entries to see what the charts and Insights can do. Remove them here afterwards.', async () => {
+                d.close();
+                await loadScript('js/log/sample.js');
+                const n = await L.merge(L.sampleRecords());
+                toast(`${n} sample entries added.`);
+              }),
+          item(
+            'Erase the Health Log',
+            'Delete every Health Log entry on this device. Your profile is not touched.',
+            async () => {
+              d.close();
+              if (await A.askConfirm('Erase the Health Log?', 'Every Health Log entry on this device will be deleted. This cannot be undone. Save a backup first if you might want it.', 'Erase', true)) {
+                await L.eraseAll();
+                toast('Health Log erased.');
+              }
+            },
+            'danger'
+          )
+        ),
+        fileIn
+      )
+    );
+    d.showModal();
+  }
+  function loadScript(src) {
+    if (src === 'js/log/sample.js' && L.sampleRecords) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const el = h('script', { src });
+      el.onload = resolve;
+      el.onerror = reject;
+      document.head.append(el);
+    });
+  }
+})();

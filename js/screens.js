@@ -5,13 +5,14 @@
   const { $, h, uid, plural, nextId, blank, normalize, save, flush, sd, listArr, active, hasAnyData, snapshot, toast, getMeta, setMeta, btn, editing, fresh } = A;
   /* ---------- Screens: home and form ---------- */
   function showView(name) {
-    const toForm = name === 'form';
-    $('#homeView').hidden = toForm;
-    $('#formView').hidden = !toForm;
-    if (toForm) A.spy();
-    else renderHome();
+    $('#homeView').hidden = name !== 'home';
+    $('#formView').hidden = name !== 'form';
+    $('#logView').hidden = name !== 'log';
+    if (name === 'form') A.spy();
+    if (name === 'home') renderHome();
     window.scrollTo({ top: 0 });
   }
+  const viewFromHash = () => (location.hash === '#form' ? 'form' : location.hash === '#log' ? 'log' : 'home');
   function goForm() {
     if (location.hash !== '#form') history.pushState({ view: 'form', pushed: true }, '', '#form');
     showView('form');
@@ -24,7 +25,60 @@
       showView('home');
     }
   }
-  window.addEventListener('popstate', () => showView(location.hash === '#form' ? 'form' : 'home'));
+  window.addEventListener('popstate', () => {
+    const v = viewFromHash();
+    if (v === 'log') goLog();
+    else showView(v);
+  });
+
+  /* ---------- Health Log ----------
+   * A separate feature with its own storage. While it is in preview it is turned on in Settings; later this
+   * check becomes the subscription check. Its scripts load the first time it opens, so people who only use
+   * the Profile never download them.
+   */
+  const logAllowed = () => !!getMeta().logPreview;
+  const LOG_FILES = ['js/log/schema.js', 'js/log/store.js', 'js/log/analytics.js', 'js/log/charts.js', 'js/log/ui.js', 'js/log/report.js'];
+  let logLoading = null;
+  function loadLog() {
+    if (PHP.log && PHP.log.start) return Promise.resolve();
+    if (!logLoading)
+      logLoading = LOG_FILES.reduce(
+        (p, src) =>
+          p.then(
+            () =>
+              new Promise((resolve, reject) => {
+                const s = h('script', { src });
+                s.onload = resolve;
+                s.onerror = () => {
+                  s.remove();
+                  reject(new Error(src + ' did not load'));
+                };
+                document.head.append(s);
+              })
+          ),
+        Promise.resolve()
+      ).catch((e) => {
+        logLoading = null;
+        throw e;
+      });
+    return logLoading;
+  }
+  async function goLog() {
+    if (!logAllowed()) {
+      history.replaceState(null, '', location.pathname + location.search);
+      return showView('home');
+    }
+    try {
+      await loadLog();
+      await PHP.log.start();
+    } catch (e) {
+      toast('The Health Log could not open. Check your connection and try again.');
+      return;
+    }
+    if (location.hash !== '#log') history.pushState({ view: 'log', pushed: true }, '', '#log');
+    showView('log');
+  }
+  $('#homeLogBtn').addEventListener('click', goLog);
   $('#homeBtn').addEventListener('click', goHome);
 
   function renderHome() {
@@ -43,6 +97,7 @@
     $('#homeSecondary').replaceChildren(
       ...(has ? [btn('ghost', 'Add a Note', () => quickAdd('notes')), btn('ghost', 'Save PDF', A.openPdf)] : [])
     );
+    $('#homeLog').hidden = !logAllowed();
     renderNotices();
   }
 
@@ -151,6 +206,7 @@
   };
   function openSettings() {
     const m = getMeta();
+    $('#logPreviewText').textContent = m.logPreview ? 'On. The Health Log is on the home screen. Tap to turn the preview off (your log entries are kept).' : 'Off. Tap to try the Health Log, for tracking symptoms, readings and medications over time.';
     $('#lastBackup').textContent = m.lastBackup ? 'Last saved ' + PHP.fmtDate(dayOf(m.lastBackup)) + '.' : 'Download a copy of your information.';
     settings.showModal();
   }
@@ -179,6 +235,13 @@
     } catch (err) {
       toast('That file could not be read.');
     }
+  });
+  $('#logPreviewBtn').addEventListener('click', () => {
+    const on = !getMeta().logPreview;
+    setMeta({ logPreview: on });
+    settings.close();
+    if (!$('#homeView').hidden) renderHome();
+    toast(on ? 'Health Log preview turned on. Open it from the home screen.' : 'Health Log preview turned off.');
   });
   $('#tourBtn').addEventListener('click', () => {
     settings.close();
@@ -227,7 +290,8 @@
   });
   $('#eraseBtn').addEventListener('click', async () => {
     settings.close();
-    if (!(await askConfirm('Are you sure?', 'This deletes all information saved on this device.', 'Erase', true))) return;
+    const keepsLog = logAllowed() ? ' Your Health Log is kept; erase it from the Health Log’s own settings.' : '';
+    if (!(await askConfirm('Are you sure?', 'This deletes all of your profile information saved on this device.' + keepsLog, 'Erase', true))) return;
     replaceState(blank(), 'Everything erased.');
     goHome();
   });
@@ -327,5 +391,5 @@
     navigator.storage.persisted().then((p) => p || navigator.storage.persist()).catch(() => {});
   }
 
-  Object.assign(A, { showView, renderHome, renderNotices, protectStorage });
+  Object.assign(A, { showView, renderHome, renderNotices, protectStorage, askConfirm, download, goHome, goLog, logAllowed, viewFromHash });
 })();

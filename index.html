@@ -31,6 +31,13 @@
       <p class="home-sub" id="homeSub"></p>
       <button type="button" class="btn primary big" id="homePrimary"></button>
       <div class="home-secondary" id="homeSecondary"></div>
+      <section class="home-log" id="homeLog" hidden>
+        <div>
+          <h2>Health Log</h2>
+          <p>Track symptoms, readings, medications and more over time, and see what tends to go together.</p>
+        </div>
+        <button type="button" class="btn primary" id="homeLogBtn">Open Health Log</button>
+      </section>
       <div id="notices"></div>
       <p class="privacy">Saved only on this device.</p>
     </main>
@@ -70,6 +77,25 @@
         <p class="privacy">Saved only on this device. Nothing is sent anywhere. Keep a backup file in a safe place.</p>
       </main>
     </div>
+  </div>
+
+  <!-- Health Log (its scripts load the first time it opens) -->
+  <div id="logView" class="view" hidden>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <button type="button" class="brand" id="logHomeBtn" title="Home" aria-label="Health Log, back to the home screen">
+          <img src="icons/icon-192.png" alt="" class="brand-icon" width="36" height="36">
+          <span class="brand-title">Health Log</span>
+        </button>
+        <div class="actions">
+          <span class="save-status" id="logStatus" aria-live="polite"></span>
+          <button type="button" class="btn ghost" id="logSettingsBtn">Settings</button>
+          <button type="button" class="btn primary" id="logReportBtn">Report</button>
+        </div>
+      </div>
+      <nav class="log-tabs" id="logTabs" role="tablist" aria-label="Health Log"></nav>
+    </header>
+    <main class="log-main" id="logMain" role="tabpanel"></main>
   </div>
 
   <!-- Save PDF -->
@@ -169,13 +195,17 @@
           <b>Share this site</b>
           <span>Send the link to someone. Your information is never included.</span>
         </button>
+        <button type="button" class="setting" id="logPreviewBtn">
+          <b>Health Log preview</b>
+          <span id="logPreviewText">Try the Health Log, for tracking symptoms, readings and medications over time.</span>
+        </button>
         <button type="button" class="setting" id="tourBtn">
           <b>Replay the tutorial</b>
           <span>See the welcome steps again.</span>
         </button>
         <button type="button" class="setting danger" id="eraseBtn">
           <b>Erase everything</b>
-          <span>Delete all information saved on this device.</span>
+          <span>Delete your profile information saved on this device.</span>
         </button>
       </div>
     </form>

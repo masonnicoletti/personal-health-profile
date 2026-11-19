@@ -127,7 +127,7 @@
   let toastEl, toastTimer;
   function toast(msg, canUndo) {
     hideToast();
-    toastEl = h('div', { class: 'toast', role: 'status' }, h('span', { text: msg }), canUndo && h('button', { type: 'button', text: 'Undo', onclick: undo }));
+    toastEl = h('div', { class: 'toast', role: 'status' }, h('span', { text: msg }), canUndo && h('button', { type: 'button', text: 'Undo', onclick: typeof canUndo === 'function' ? () => (canUndo(), hideToast()) : undo }));
     document.body.append(toastEl);
     toastTimer = setTimeout(hideToast, canUndo ? 10000 : 4000);
   }

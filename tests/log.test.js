@@ -1,0 +1,268 @@
+// Health Log in the browser: preview switch, entries, undo, saving across reloads, import from the
+// Profile, backup, charts, Insights, report. Screenshots go to tests/out/log-*.png for checking by eye.
+const fs = require('fs');
+const puppeteer = require('puppeteer-core');
+const { BASE, CHROME, OUT } = require('./env');
+let fails = 0;
+const ok = (c, m) => { if (!c) fails++; console.log((c ? 'PASS ' : 'FAIL ') + m); };
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const vis = (p, sel) => p.$eval(sel, (e) => !e.closest('[hidden]') && e.getClientRects().length > 0).catch(() => false);
+const clickText = (p, sel, text) =>
+  p.evaluate((sel, text) => {
+    const el = [...document.querySelectorAll(sel)].find((b) => b.textContent.trim() === text && b.getClientRects().length);
+    if (!el) throw new Error('No ' + sel + ' with text ' + text);
+    el.click();
+  }, sel, text);
+
+(async () => {
+  const browser = await puppeteer.launch({ executablePath: CHROME, headless: true });
+  const page = await browser.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.setViewport({ width: 1280, height: 900 });
+  await page.goto(BASE);
+  await page.evaluate(async () => {
+    localStorage.clear();
+    localStorage.setItem('php.meta.v1', JSON.stringify({ installDismissed: 1 }));
+    await new Promise((r) => { const q = indexedDB.deleteDatabase('php-log'); q.onsuccess = q.onerror = q.onblocked = r; });
+  });
+  await page.reload({ waitUntil: 'load' });
+
+  // Off by default; the log scripts are not loaded for Profile-only users
+  ok(!(await vis(page, '#homeLog')), 'Health Log is hidden until the preview is turned on');
+  ok(!(await page.evaluate(() => !!(window.PHP.log && PHP.log.start))), 'Health Log scripts are not loaded up front');
+  await page.goto(BASE + '#log');
+  await wait(300);
+  ok(await vis(page, '#homeView'), 'going to #log without the preview shows the home screen');
+
+  // Turn the preview on in Settings
+  await clickText(page, '#homeView .settings-open', 'Settings');
+  await page.click('#logPreviewBtn');
+  await wait(300);
+  ok(await vis(page, '#homeLog'), 'preview on: the Health Log appears on the home screen');
+  await page.screenshot({ path: OUT + '/log-0-home.png' });
+  await page.click('#homeLogBtn');
+  await page.waitForSelector('#logView:not([hidden]) .log-tab');
+  await wait(200);
+  ok((await page.evaluate(() => location.hash)) === '#log' && (await vis(page, '#logMain')), 'Open Health Log shows the log at #log');
+  const tabs = await page.$$eval('.log-tab', (b) => b.map((x) => x.textContent));
+  ok(tabs.join() === 'Today,History,Things I track,Trends,Timeline,Insights', 'tabs: ' + tabs.join(', '));
+  await page.screenshot({ path: OUT + '/log-1-today-empty.png' });
+
+  // Log a symptom through the picker
+  await clickText(page, '#logMain button', '+ Log something');
+  await wait(100);
+  ok(await page.evaluate(() => document.querySelector('.log-dialog').open), 'Log something opens the picker');
+  const disabled = await page.$$eval('.log-dialog .setting:disabled b', (b) => b.map((x) => x.textContent));
+  ok(disabled.includes('Medication or supplement change') && disabled.includes('Tracker entry'), 'dose changes and tracker entries wait until there is something to attach them to');
+  await clickText(page, '.log-dialog .setting b', 'Symptom');
+  await wait(100);
+  await page.type('.log-dialog input[type=text]', 'Headache');
+  await page.evaluate(() => [...document.querySelectorAll('.log-dialog .rate')].find((b) => b.textContent === '6').click());
+  await page.screenshot({ path: OUT + '/log-2-symptom.png' });
+  await clickText(page, '.log-dialog button', 'Save');
+  await wait(300);
+  let recs = await page.evaluate(() => PHP.log.all());
+  const sym = recs.find((r) => r.kind === 'symptom');
+  ok(sym && sym.name === 'Headache' && sym.severity === '6' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(sym.at) && sym.createdAt && sym.updatedAt, 'symptom saved with a time and severity: ' + JSON.stringify(sym));
+  ok(await page.evaluate(() => [...document.querySelectorAll('#logMain .log-row .t')].some((t) => t.textContent === 'Headache')), 'it shows under Logged today');
+  ok(await page.evaluate(() => [...document.querySelectorAll('#logMain .chip')].some((t) => t.textContent === 'Headache')), 'and as a one-tap chip to log it again');
+
+  // Empty forms are not saved
+  await clickText(page, '#logMain button', '+ Log something');
+  await clickText(page, '.log-dialog .setting b', 'Note');
+  await clickText(page, '.log-dialog button', 'Save');
+  ok((await page.evaluate(() => document.querySelector('.log-dialog').open)) && /Fill in/.test(await page.$eval('.log-dlg-msg', (e) => e.textContent)), 'an empty entry is not saved');
+  await page.keyboard.press('Escape');
+  await wait(100);
+
+  // A blood pressure reading: picking the measurement brings its own boxes and units
+  await clickText(page, '#logMain button', '+ Log something');
+  await clickText(page, '.log-dialog .setting b', 'Vitals or measurement');
+  await page.select('.log-dialog select', 'bp');
+  await wait(100);
+  const bpLabels = await page.$$eval('.log-dialog .f:not([hidden]) > label', (l) => l.map((x) => x.textContent));
+  ok(bpLabels.includes('Bottom number'), 'blood pressure asks for the bottom number');
+  await page.evaluate(() => {
+    const set = (label, v) => {
+      const lab = [...document.querySelectorAll('.log-dialog .f:not([hidden]) > label')].find((l) => l.textContent === label);
+      const i = document.getElementById(lab.getAttribute('for'));
+      i.value = v;
+      i.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    set('Reading', '142');
+    set('Bottom number', '91');
+  });
+  await clickText(page, '.log-dialog button', 'Save');
+  await wait(300);
+  recs = await page.evaluate(() => PHP.log.all());
+  const bp = recs.find((r) => r.kind === 'measure');
+  ok(bp && bp.metric === 'bp' && bp.value === '142' && bp.value2 === '91' && bp.unit === 'mmHg', 'blood pressure saved with its unit: ' + JSON.stringify(bp));
+
+  // Daily check-in saves as you tap, without redrawing under you
+  await page.evaluate(() => [...document.querySelectorAll('#logMain .rating')][0].querySelectorAll('.rate')[7].click());
+  await wait(800);
+  recs = await page.evaluate(() => PHP.log.all());
+  ok(recs.some((r) => r.kind === 'checkin' && r.mood === '7'), 'check-in saved after a tap');
+  await page.evaluate(() => [...document.querySelectorAll('#logMain .rating')][1].querySelectorAll('.rate')[4].click());
+  await wait(800);
+  recs = await page.evaluate(() => PHP.log.all());
+  ok(recs.filter((r) => r.kind === 'checkin').length === 1 && recs.find((r) => r.kind === 'checkin').energy === '4', 'a second tap updates the same check-in');
+
+  // Edit, delete, undo
+  await page.evaluate(() => [...document.querySelectorAll('#logMain .log-row-main')].find((b) => b.textContent.startsWith('Headache')).click());
+  await wait(100);
+  ok((await page.$eval('#logDlgTitle', (e) => e.textContent)) === 'Edit symptom', 'tapping an entry opens it for editing');
+  await clickText(page, '.log-dialog button', 'Delete');
+  await wait(100);
+  await page.click('#confirmOk');
+  await wait(400);
+  ok(!(await page.evaluate(() => PHP.log.all().some((r) => r.kind === 'symptom'))), 'deleted after confirming');
+  await clickText(page, '.toast button', 'Undo');
+  await wait(400);
+  ok(await page.evaluate(() => PHP.log.all().some((r) => r.kind === 'symptom' && r.name === 'Headache')), 'Undo brings it back');
+
+  // Things I track: a medication and a dose change
+  await clickText(page, '.log-tab', 'Things I track');
+  await page.evaluate(() => [...document.querySelectorAll('#logMain .log-card')].find((c) => c.querySelector('h2').textContent === 'Medications').querySelector('.btn').click());
+  await wait(100);
+  await page.type('.log-dialog input[type=text]', 'Lisinopril');
+  await clickText(page, '.log-dialog button', 'Save');
+  await wait(300);
+  await clickText(page, '#logMain button', 'Change dose');
+  await wait(100);
+  ok((await page.$eval('.log-dialog select', (s) => s.options[s.selectedIndex].text)) === 'Lisinopril', 'Change dose opens with the medication chosen');
+  await page.evaluate(() => {
+    const lab = [...document.querySelectorAll('.log-dialog .f > label')].find((l) => l.textContent === 'Strength');
+    const i = document.getElementById(lab.getAttribute('for'));
+    i.value = '20';
+    i.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await clickText(page, '.log-dialog button', 'Save');
+  await wait(300);
+  ok(await page.evaluate(() => PHP.log.all().some((r) => r.kind === 'dose' && r.strength === '20' && PHP.log.get(r.item).name === 'Lisinopril')), 'dose change saved against the medication');
+  await page.screenshot({ path: OUT + '/log-3-tracking.png' });
+
+  // Saved across reloads (IndexedDB), and kept apart from the Profile
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('#logView:not([hidden]) .log-tab');
+  await wait(300);
+  ok((await page.evaluate(() => PHP.log.all().length)) === 5, 'entries are still there after reloading: ' + (await page.evaluate(() => PHP.log.all().length)));
+  ok(!(await page.evaluate(() => JSON.stringify(localStorage)).then((s) => s.includes('Lisinopril'))), 'nothing from the log is written to the Profile');
+
+  // Bring in what the Profile used to log
+  await page.evaluate(() => {
+    const st = JSON.parse(localStorage.getItem('php.profile.v1') || '{"v":3,"data":{},"added":[],"open":{}}');
+    st.data._retired = {
+      appointments: [{ id: 'a1', date: '2026-03-02', provider: 'Dr. Lee', office: 'Elm Clinic', referral: true, referralNote: 'Cardiology' }],
+      vitals: [{ id: 'v1', date: '2026-03-03', bp: '130/85', pulse: '70', weight: '80', weightUnit: 'kg' }],
+      supplements: [{ id: 's1', name: 'Fish oil', dose: '1 g', freq: 'daily' }],
+    };
+    localStorage.setItem('php.profile.v1', JSON.stringify(st));
+  });
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForSelector('#logView:not([hidden]) .log-tab');
+  await clickText(page, '.log-tab', 'Today');
+  await wait(200);
+  ok(await page.evaluate(() => [...document.querySelectorAll('.notice b')].some((b) => b.textContent === 'Bring in your earlier logs')), 'offers to bring in the old appointment, vitals and supplement entries');
+  await clickText(page, '.notice button', 'Bring them in');
+  await wait(400);
+  const imp = await page.evaluate(() => PHP.log.all().filter((r) => r.id.startsWith('p-')));
+  ok(imp.length === 5 && imp.some((r) => r.kind === 'appointment' && r.o4 === true && r.o4Note === 'Cardiology') && imp.some((r) => r.metric === 'bp' && r.value === '130') && imp.some((r) => r.metric === 'weight' && r.unit === 'kg') && imp.some((r) => r.kind === 'supplement' && r.name === 'Fish oil'), 'old entries brought in: ' + imp.map((r) => r.kind + ':' + (r.metric || r.name || '')).join(', '));
+  ok(!(await page.evaluate(() => [...document.querySelectorAll('.notice b')].some((b) => b.textContent === 'Bring in your earlier logs'))), 'and the offer goes away');
+  ok((await page.evaluate(() => PHP.log.importRetired())) === 0, 'bringing them in again adds nothing');
+
+  // Sample year: charts and Insights
+  await page.click('#logSettingsBtn');
+  await clickText(page, '.log-dialog .setting b', 'Try it with sample entries');
+  await page.waitForFunction(() => PHP.log.all().length > 1000, { timeout: 10000 });
+  await wait(300);
+  await clickText(page, '.log-tab', 'Trends');
+  await wait(400);
+  const trendTitles = await page.$$eval('#logMain .log-card h3', (h) => h.map((x) => x.textContent));
+  ok(trendTitles.includes('Blood pressure') && trendTitles.includes('Hours slept') && trendTitles.includes('Headache'), 'Trends shows a card per thing logged: ' + trendTitles.slice(0, 8).join(', '));
+  ok((await page.$$('#logMain .chart svg')).length >= 6, 'with charts');
+  // Hover readout
+  const bpBox = await page.evaluateHandle(() => [...document.querySelectorAll('#logMain .log-card')].find((c) => c.querySelector('h3') && c.querySelector('h3').textContent === 'Blood pressure').querySelector('svg rect[tabindex]'));
+  const bb = await bpBox.boundingBox();
+  await page.mouse.move(bb.x + bb.width * 0.7, bb.y + bb.height / 2);
+  await wait(100);
+  const tipText = await page.evaluate(() => { const t = [...document.querySelectorAll('.chart-tip')].find((x) => !x.hidden); return t ? t.textContent : ''; });
+  ok(/mmHg/.test(tipText) && /Top number/.test(tipText), 'hovering a chart shows the readings for that day: ' + tipText);
+  await page.screenshot({ path: OUT + '/log-4-trends.png', fullPage: true });
+  await clickText(page, '#logMain .preset', '1 year');
+  await wait(300);
+  await page.screenshot({ path: OUT + '/log-4b-trends-year.png' });
+
+  await clickText(page, '.log-tab', 'Timeline');
+  await wait(400);
+  const lanes = await page.$$eval('#logMain .chart text.lane', (t) => t.map((x) => x.textContent));
+  ok(lanes.includes('Conditions') && lanes.includes('Medications and supplements') && lanes.includes('Symptoms'), 'Timeline lanes: ' + lanes.join(', '));
+  await page.screenshot({ path: OUT + '/log-5-timeline.png', fullPage: true });
+
+  await clickText(page, '.log-tab', 'Insights');
+  await wait(800);
+  const findings = await page.$$eval('#logMain .finding-text', (p) => p.map((x) => x.textContent));
+  ok(findings.some((f) => /Headache was logged the day after alcohol/.test(f)), 'Insights finds headaches after alcohol');
+  ok(findings.some((f) => /after starting Magnesium, average hours slept/.test(f)), 'and more sleep after starting Magnesium');
+  ok(await page.evaluate(() => /not what causes what/.test(document.querySelector('#logMain .caveat').textContent)), 'with the reminder that these are not causes');
+  await page.screenshot({ path: OUT + '/log-6-insights.png', fullPage: true });
+
+  // History search
+  await clickText(page, '.log-tab', 'History');
+  await page.type('#logSearch', 'MRI');
+  await wait(200);
+  const found = await page.$$eval('#logMain .log-row .t', (t) => t.map((x) => x.textContent));
+  ok(found.includes('Brain MRI'), 'History search looks through every date and finds the MRI: ' + found.join(', '));
+
+  // Report PDF and spreadsheet
+  const pdf = await page.evaluate(() => {
+    const doc = PHP.log.report.build(PHP.log.all(), { days: 365 });
+    const text = doc.internal.pages.slice(1).map((p) => p.join('\n')).join('\n');
+    return { pages: doc.getNumberOfPages(), text, b64: doc.output('datauristring').split(',')[1] };
+  });
+  fs.writeFileSync(OUT + '/log-report.pdf', Buffer.from(pdf.b64, 'base64'));
+  ok(['(Medications and supplements)', '(Vitals and measurements)', '(Lab results)', '(Symptoms)', '(Patterns found in the log)'].every((s) => pdf.text.includes(s)), `report has its sections (${pdf.pages} pages)`);
+  const csv = await page.evaluate(() => PHP.log.report.csv(PHP.log.all()));
+  ok(csv.split('\r\n')[0].startsWith('Date,Time,Type,What') && csv.split('\r\n').length > 1000, 'spreadsheet has a row per entry');
+
+  // Backup and restore
+  const backup = await page.evaluate(() => PHP.log.backupJSON());
+  const before = await page.evaluate(() => PHP.log.all().length);
+  await page.evaluate(() => PHP.log.eraseAll());
+  ok((await page.evaluate(() => PHP.log.all().length)) === 0, 'erase empties the log');
+  ok((await page.evaluate(() => localStorage.getItem('php.profile.v1'))) !== null, 'erasing the log leaves the Profile alone');
+  await page.evaluate((b) => PHP.log.merge(PHP.log.readBackup(b)), backup);
+  ok((await page.evaluate(() => PHP.log.all().length)) === before, 'restoring the backup brings every entry back');
+  ok(await page.evaluate(() => { try { PHP.log.readBackup('{"v":3,"data":{}}'); return false; } catch (e) { return true; } }), 'a Profile backup is not accepted as a log backup');
+
+  // Phone width
+  await page.setViewport({ width: 375, height: 812, isMobile: true });
+  await page.waitForSelector('#logView:not([hidden]) .log-tab');
+  await wait(300);
+  await clickText(page, '.log-tab', 'Trends');
+  await wait(400);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
+  ok(!overflow, 'no sideways scrolling on a phone');
+  await page.screenshot({ path: OUT + '/log-7-phone-trends.png', fullPage: false });
+  await clickText(page, '.log-tab', 'Today');
+  await wait(200);
+  await page.screenshot({ path: OUT + '/log-8-phone-today.png', fullPage: true });
+  await clickText(page, '.log-tab', 'Insights');
+  await wait(600);
+  await page.screenshot({ path: OUT + '/log-9-phone-insights.png', fullPage: true });
+
+  // Back to the home screen from the title
+  await page.click('#logHomeBtn');
+  await wait(300);
+  ok(await vis(page, '#homeView'), 'the Health Log title goes back to the home screen');
+
+  ok(!errors.length, 'no page errors: ' + errors.join(' | '));
+  await browser.close();
+  console.log(fails ? `${fails} FAILED` : 'ALL PASSED');
+  process.exit(fails ? 1 : 0);
+})().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

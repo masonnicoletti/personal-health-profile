@@ -8,7 +8,9 @@
 
   /* ---------- Start ---------- */
   A.renderAll();
-  A.showView(location.hash === '#form' ? 'form' : 'home');
+  const first = A.viewFromHash();
+  if (first === 'log') A.goLog();
+  else A.showView(first);
   A.protectStorage();
   PHP._debug = {
     get state() {

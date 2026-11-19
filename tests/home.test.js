@@ -94,7 +94,7 @@ const clickText = (p, sel, text) =>
   // Settings
   await clickText(page, '#homeView .settings-open', 'Settings');
   const opts = await page.$$eval('#settingsDialog .setting b', (bs) => bs.map((b) => b.textContent));
-  ok(opts.join() === 'Save a backup,Restore from backup,Share this site,Replay the tutorial,Erase everything', 'settings, without Load sample data: ' + opts.join(', '));
+  ok(opts.join() === 'Save a backup,Restore from backup,Share this site,Health Log preview,Replay the tutorial,Erase everything', 'settings, without Load sample data: ' + opts.join(', '));
   ok((await page.evaluate(() => typeof PHP.sampleData)) === 'undefined', 'sample profile is not shipped with the app');
 
   // Share this site: one box that opens the device's share menu (stand-in here, since headless Chrome may not have one)

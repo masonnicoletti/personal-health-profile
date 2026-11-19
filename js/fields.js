@@ -99,6 +99,42 @@
       wrap.append(h('label', { class: f.meta ? 'check check-lg' : 'check', for: id }, cb, f.label));
       return wrap;
     }
+    // Health Log dates: a full calendar date (and a time) from the device's own picker, stored "YYYY-MM-DD" or "YYYY-MM-DDTHH:MM"
+    if (f.type === 'datetime' || f.type === 'day') {
+      const [d0, t0] = String(obj[f.k] || '').split('T');
+      const di = h('input', { type: 'date', id, class: 'native-date' });
+      di.value = d0 || '';
+      const ti = f.type === 'datetime' ? h('input', { type: 'time', class: 'native-time', 'aria-label': f.label + ', time' }) : null;
+      if (ti) ti.value = t0 || '';
+      const emit = () => set(di.value ? (ti && ti.value ? di.value + 'T' + ti.value : di.value) : '');
+      [di, ti].forEach((i) => i && i.addEventListener('change', emit));
+      wrap.append(h('label', { for: id, text: f.label }), h('div', { class: 'datetime' }, di, ti));
+      return wrap;
+    }
+    // 0 to 10 as a row of buttons; tapping the chosen one again clears it. Stored as a string, like numbers.
+    if (f.type === 'rating') {
+      const row = h('div', { class: 'rating', role: 'group', 'aria-labelledby': id + 'l' });
+      const draw = () =>
+        row.replaceChildren(
+          ...Array.from({ length: 11 }, (_, n) =>
+            h('button', {
+              type: 'button',
+              class: 'rate',
+              text: String(n),
+              'aria-pressed': String(obj[f.k] === String(n)),
+              onclick: () => {
+                set(obj[f.k] === String(n) ? '' : String(n));
+                draw();
+              },
+            })
+          )
+        );
+      draw();
+      wrap.setVal = () => draw();
+      const ends = f.ends ? h('div', { class: 'rating-ends' }, h('span', { text: f.ends[0] }), h('span', { text: f.ends[1] })) : null;
+      wrap.append(h('span', { class: 'lbl', id: id + 'l', text: f.label }), row, ends);
+      return wrap;
+    }
     if (f.type === 'date') {
       wrap.append(h('span', { class: 'lbl', id: id + 'l', text: f.label }), dateInput(obj[f.k], set, id + 'l'));
       return wrap;
@@ -252,11 +288,13 @@
     if (f.type === 'long') {
       input = h('textarea', { id, rows: '2', placeholder: f.ph });
     } else if (f.type === 'select') {
-      const opts = typeof f.opts === 'function' ? f.opts() : f.opts;
-      input = h('select', { id }, h('option', { value: '', text: 'Choose' }), opts.map((o) => h('option', { value: o, text: o })));
+      // An option is a string, or { v, t } when the stored value differs from what is shown (Health Log ids and keys)
+      const raw = (typeof f.opts === 'function' ? f.opts(obj) : f.opts) || [];
+      const opts = raw.map((o) => (typeof o === 'object' ? o.v : o));
+      input = h('select', { id }, h('option', { value: '', text: 'Choose' }), raw.map((o) => (typeof o === 'object' ? h('option', { value: o.v, text: o.t }) : h('option', { value: o, text: o }))));
       const v = obj[f.k];
       if (v && !opts.includes(v)) input.append(h('option', { value: v, text: v }));
-      if (opts.includes('Other')) {
+      if (opts.includes('Other') && !f.noOther) {
         other = h('input', { type: 'text', class: 'other-input', placeholder: 'Please specify', 'aria-label': f.label + ', other' });
         other.value = obj[f.k + 'Other'] || '';
         const storeOther = (v) => {
