@@ -2,7 +2,7 @@
  * Network first, so updates appear as soon as they are published; the cached copy is used when offline.
  * This only caches the app's own files. Health information stays in the browser's local storage.
  */
-const CACHE = 'php-v6';
+const CACHE = 'php-v7';
 const ASSETS = [
   './',
   'index.html',
@@ -54,8 +54,10 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  // cache: 'no-cache' asks the server whether the file changed instead of trusting the browser's saved copy;
+  // otherwise a page could get a new file and an old one together right after an update
   event.respondWith(
-    fetch(req)
+    fetch(req, { cache: 'no-cache' })
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();
