@@ -2,7 +2,7 @@
  * Network first, so updates appear as soon as they are published; the cached copy is used when offline.
  * This only caches the app's own files. Health information stays in the browser's local storage.
  */
-const CACHE = 'php-v7';
+const CACHE = 'php-v8';
 const ASSETS = [
   './',
   'index.html',
@@ -39,7 +39,13 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // Fresh copies from the server, not whatever the browser saved earlier
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'no-cache' }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (event) => {
