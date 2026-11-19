@@ -1004,80 +1004,121 @@
   }
 
   /* ---------- Settings for the log ---------- */
+  let fileIn = null;
   function openSettings() {
     const d = dialog();
-    const fileIn = h('input', { type: 'file', accept: 'application/json,.json', hidden: true });
-    fileIn.addEventListener('change', async () => {
-      const f = fileIn.files[0];
-      fileIn.value = '';
-      if (!f) return;
-      try {
-        const recs = L.readBackup(await f.text());
-        const n = await L.merge(recs);
-        toast(`Backup restored: ${n} ${plural('entry', n)} added or updated.`);
-      } catch (e) {
-        toast('That file is not a Health Log backup.');
-      }
-    });
+    if (!fileIn) {
+      fileIn = h('input', { type: 'file', accept: 'application/json,.json', hidden: true });
+      fileIn.addEventListener('change', async () => {
+        const f = fileIn.files[0];
+        fileIn.value = '';
+        if (!f) return;
+        try {
+          const recs = L.readBackup(await f.text());
+          const n = await L.merge(recs);
+          toast(`Backup restored: ${n} ${plural('entry', n)} added or updated.`);
+        } catch (e) {
+          toast('That file is not a Health Log backup.');
+        }
+      });
+      document.body.append(fileIn);
+    }
+    const close = () => d.close();
     const hasSample = L.all().some((r) => /^s-\d+$/.test(r.id));
-    const item = (title, text, onclick, cls) => h('button', { type: 'button', class: 'setting' + (cls ? ' ' + cls : ''), onclick }, h('b', { text: title }), h('span', { text: text }));
     const everywhere = cloudOn() ? 'on all your devices' : 'on this device';
-    d.replaceChildren(
-      h(
-        'div',
-        { class: 'dialog-body' },
-        h('div', { class: 'panel-head' }, h('h2', { id: 'logDlgTitle', text: 'Health Log settings' }), h('button', { type: 'button', class: 'btn ghost', text: 'Close', onclick: () => d.close() })),
-        cloudOn() ? h('p', { class: 'log-group-label', text: 'Account' }) : null,
-        cloudOn() ? h('div', { class: 'settings-list' }, L.account.settingsItems(() => d.close(), item)) : null,
-        h('p', { class: 'log-group-label', text: 'Your log' }),
-        h(
-          'div',
-          { class: 'settings-list' },
-          item('What you keep track of', L.chosen().length || L.prefs().symptoms.length ? L.chosen().map((f) => f.label).concat(L.prefs().symptoms).join(', ') : 'Everything. Choose a focus and symptoms for shortcuts and a shorter check-in.', () => (d.close(), L.setupAgain())),
-          item(L.prefs().simple ? 'Show all tabs' : 'Simple view', L.prefs().simple ? 'Put History, Things I track and Timeline on the tab bar.' : 'Keep just Today, Trends and Insights, with the rest under More.', () => (d.close(), L.setPrefs({ simple: !L.prefs().simple })))
-        ),
-        h('p', { class: 'log-group-label', text: 'Entries' }),
-        h(
-          'div',
-          { class: 'settings-list' },
-          item('Save a backup', 'Download a copy of your Health Log. Your profile has its own backup.', () => {
-            d.close();
-            A.download(new Blob([L.backupJSON()], { type: 'application/json' }), `health-log-backup-${PHP.todayISO()}.json`);
-            toast('Backup file saved.');
-          }),
-          item('Restore from backup', 'Add the entries from a saved Health Log backup. Newer versions of an entry win.', () => {
-            d.close();
-            fileIn.click();
-          }),
-          hasSample
-            ? item('Remove the sample entries', 'Delete the made-up entries, keeping your own.', async () => {
-                d.close();
-                await L.remove(L.all().filter((r) => /^s-\d+$/.test(r.id)).map((r) => r.id));
-                toast('Sample entries removed.', () => L.undo());
-              })
-            : item('Try it with sample entries', 'Fill the log with a made-up year of entries to see what the charts and Insights can do. Remove them here afterwards.', async () => {
-                d.close();
-                await loadScript('js/log/sample.js');
-                const n = await L.merge(L.sampleRecords());
-                toast(`${n} sample entries added.`);
-              }),
-          item(
-            'Erase the Health Log',
-            `Delete every Health Log entry ${everywhere}. Your profile is not touched.`,
-            async () => {
-              d.close();
-              if (await A.askConfirm('Erase the Health Log?', `Every Health Log entry ${everywhere} will be deleted. This cannot be undone. Save a backup first if you might want it.`, 'Erase', true)) {
-                await L.eraseAll();
-                toast('Health Log erased.');
-              }
-            },
-            'danger'
-          )
-        ),
-        fileIn
-      )
-    );
-    d.showModal();
+    const account = cloudOn() ? L.account.settingsItems(close) : { main: [], erase: [] };
+    A.settingsPanel(d, 'Health Log Settings', [
+      { title: 'Account', items: account.main },
+      {
+        title: 'Your Log',
+        items: [
+          {
+            label: 'What You Keep Track Of',
+            text: () => (L.chosen().length || L.prefs().symptoms.length ? 'Now: ' + L.chosen().map((f) => f.label).concat(L.prefs().symptoms).join(', ') + '.' : 'Now: everything, with no focus chosen.') + ' Your focus and symptoms decide the shortcuts on Today and the questions in the daily check-in.',
+            actions: [{ label: 'Change', run: () => (close(), L.setupAgain()) }],
+          },
+          {
+            label: 'Simple View',
+            value: () => (L.prefs().simple ? 'On' : 'Off'),
+            text: 'Shows just Today, Trends and Insights, with History, Things I Track and Timeline under More. Turn it off to put all six on the tab bar.',
+            toggle: { label: 'Simple view', on: () => L.prefs().simple, set: (on) => L.setPrefs({ simple: on }) },
+          },
+        ],
+      },
+      {
+        title: 'Entries',
+        items: [
+          {
+            label: 'Save a Backup',
+            text: 'Download a copy of your Health Log as a file. Your profile has its own backup.',
+            actions: [
+              {
+                label: 'Save Backup',
+                run: () => {
+                  close();
+                  A.download(new Blob([L.backupJSON()], { type: 'application/json' }), `health-log-backup-${PHP.todayISO()}.json`);
+                  toast('Backup file saved.');
+                },
+              },
+            ],
+          },
+          {
+            label: 'Restore From Backup',
+            text: 'Add the entries from a saved Health Log backup. Where an entry is in both, the newer version is kept.',
+            actions: [{ label: 'Choose Backup File', run: () => (close(), fileIn.click()) }],
+          },
+          {
+            label: 'Sample Entries',
+            value: () => (hasSample ? 'On' : 'Off'),
+            text: hasSample ? 'Made-up entries are in your log to show what the charts and Insights can do. Removing them keeps your own entries.' : 'Fill the log with a made-up year of entries to see what the charts and Insights can do. You can remove them here afterwards.',
+            actions: [
+              hasSample
+                ? {
+                    label: 'Remove Sample Entries',
+                    run: async () => {
+                      close();
+                      await L.remove(L.all().filter((r) => /^s-\d+$/.test(r.id)).map((r) => r.id));
+                      toast('Sample entries removed.', () => L.undo());
+                    },
+                  }
+                : {
+                    label: 'Add Sample Entries',
+                    run: async () => {
+                      close();
+                      await loadScript('js/log/sample.js');
+                      const n = await L.merge(L.sampleRecords());
+                      toast(`${n} sample entries added.`);
+                    },
+                  },
+            ],
+          },
+        ],
+      },
+      {
+        title: 'Erase',
+        items: [
+          {
+            label: 'Erase the Health Log',
+            danger: true,
+            text: `Delete every Health Log entry ${everywhere}. Your profile is not touched. This can’t be undone, so save a backup first if you might want it.`,
+            actions: [
+              {
+                label: 'Erase the Health Log',
+                danger: true,
+                run: async () => {
+                  close();
+                  if (await A.askConfirm('Erase the Health Log?', `Every Health Log entry ${everywhere} will be deleted. This cannot be undone.`, 'Erase', true)) {
+                    await L.eraseAll();
+                    toast('Health Log erased.');
+                  }
+                },
+              },
+            ],
+          },
+        ].concat(account.erase),
+      },
+    ]);
+    if (!d.open) d.showModal();
   }
   function loadScript(src) {
     if (src === 'js/log/sample.js' && L.sampleRecords) return Promise.resolve();

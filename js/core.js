@@ -157,5 +157,85 @@
 
   const btn = (cls, text, onclick) => h('button', { type: 'button', class: 'btn ' + cls, text, onclick });
 
-  Object.assign(A, { KEY, $, h, uid, plural, nextId, blank, normalize, save, flush, sd, listArr, active, hasAnyData, editing, fresh, snapshot, undo, toast, hideToast, getMeta, setMeta, btn });
+  /* ---------- Settings dialogs ----------
+   * The first page lists settings by name only, in groups. Each opens its own page with the explanation and its
+   * action, and a way back. Shared by the Profile's Settings and the Health Log's.
+   *   groups: [{ title, items: [item | null] }]
+   *   item:   { label, id?, text, note?, danger?, value?() (short status shown on the row, e.g. "On"),
+   *             info? (a row that only shows something, no page),
+   *             actions?: [{ label, id?, run, danger?, primary? }], toggle?: { on(), set(on) } }
+   */
+  function settingsPanel(dialog, title, groups) {
+    const head = (t, back) =>
+      h(
+        'div',
+        { class: 'dialog-body settings' },
+        back && h('button', { type: 'button', class: 'set-back', text: '‹ ' + title, onclick: list }),
+        h('div', { class: 'panel-head' }, h('h2', { text: t }), h('button', { type: 'button', class: 'btn ghost', text: 'Close', onclick: () => dialog.close() }))
+      );
+    function list() {
+      const body = head(title, false);
+      groups
+        .map((g) => ({ ...g, items: g.items.filter(Boolean) }))
+        .filter((g) => g.items.length)
+        .forEach((g) =>
+          body.append(
+            h(
+              'section',
+              { class: 'set-group' },
+              g.title && h('h3', { class: 'set-group-title', text: g.title }),
+              h(
+                'div',
+                { class: 'set-list' },
+                g.items.map((it) =>
+                  it.info
+                    ? h('div', { class: 'set-row info' }, h('span', { class: 'set-label', text: it.label }), h('span', { class: 'set-value', text: it.info }))
+                    : h(
+                        'button',
+                        { type: 'button', class: 'set-row' + (it.danger ? ' danger' : ''), id: it.id, onclick: () => page(it) },
+                        h('span', { class: 'set-label', text: it.label }),
+                        it.value && h('span', { class: 'set-value', text: it.value() }),
+                        h('span', { class: 'set-chevron', 'aria-hidden': 'true', text: '›' })
+                      )
+                )
+              )
+            )
+          )
+        );
+      dialog.replaceChildren(body);
+    }
+    function page(it) {
+      const body = head(it.label, true);
+      body.append(h('p', { class: 'set-text', text: typeof it.text === 'function' ? it.text() : it.text }));
+      if (it.note) body.append(h('p', { class: 'set-note', text: typeof it.note === 'function' ? it.note() : it.note }));
+      if (it.toggle) {
+        const sw = h(
+          'button',
+          { type: 'button', class: 'switch', role: 'switch', id: it.toggle.id, 'aria-checked': String(!!it.toggle.on()) },
+          h('span', { class: 'switch-track' }, h('span', { class: 'switch-thumb' })),
+          h('span', { text: it.toggle.label || it.label })
+        );
+        sw.addEventListener('click', async () => {
+          await it.toggle.set(sw.getAttribute('aria-checked') !== 'true');
+          sw.setAttribute('aria-checked', String(!!it.toggle.on()));
+        });
+        body.append(h('div', { class: 'set-toggle' }, sw));
+      }
+      if (it.actions)
+        body.append(
+          h(
+            'div',
+            { class: 'set-actions' },
+            it.actions.filter(Boolean).map((a) => h('button', { type: 'button', id: a.id, class: 'btn ' + (a.danger ? 'danger-solid' : a.primary === false ? 'ghost' : 'primary'), text: a.label, onclick: a.run }))
+          )
+        );
+      dialog.replaceChildren(body);
+      const first = body.querySelector('.set-actions .btn, .switch');
+      if (first) first.focus();
+    }
+    list();
+    return { list, page };
+  }
+
+  Object.assign(A, { KEY, $, h, uid, plural, nextId, blank, normalize, save, flush, sd, listArr, active, hasAnyData, editing, fresh, snapshot, undo, toast, hideToast, getMeta, setMeta, btn, settingsPanel });
 })();

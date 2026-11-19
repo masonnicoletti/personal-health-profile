@@ -224,11 +224,51 @@
     return [t.getFullYear(), String(t.getMonth() + 1).padStart(2, '0'), String(t.getDate()).padStart(2, '0')].join('-');
   };
   function openSettings() {
-    const m = getMeta();
-    $('#logPreviewBtn').hidden = PHP.cloudConfigured(); // with accounts, the Health Log is on the home screen for everyone
-    $('#logPreviewText').textContent = m.logPreview ? 'On. The Health Log is on the home screen. Tap to turn the preview off (your log entries are kept).' : 'Off. Tap to try the Health Log, for tracking symptoms, readings and medications over time.';
-    $('#lastBackup').textContent = m.lastBackup ? 'Last saved ' + PHP.fmtDate(dayOf(m.lastBackup)) + '.' : 'Download a copy of your information.';
-    settings.showModal();
+    A.settingsPanel(settings, 'Settings', [
+      {
+        title: 'Your Information',
+        items: [
+          {
+            label: 'Save a Backup',
+            text: 'Download a copy of your profile as a file. Your information is stored only on this device, so a backup keeps it safe if the device is lost or replaced. Keep the file somewhere private.',
+            note: () => (getMeta().lastBackup ? 'Last saved ' + PHP.fmtDate(dayOf(getMeta().lastBackup)) + '.' : 'No backup saved yet.'),
+            actions: [{ label: 'Save Backup', id: 'exportBtn', run: exportBackup }],
+          },
+          {
+            label: 'Restore From Backup',
+            text: 'Replace what is on this device with a saved backup file. You can undo it right after.',
+            actions: [{ label: 'Choose Backup File', id: 'importBtn', run: () => (settings.close(), $('#importFile').click()) }],
+          },
+        ],
+      },
+      {
+        title: 'General',
+        items: [
+          { label: 'Share This Site', text: 'Send the link to someone. Your information is never included.', actions: [{ label: 'Share', id: 'shareBtn', run: openShare }] },
+          PHP.cloudConfigured()
+            ? null
+            : {
+                label: 'Health Log Preview',
+                value: () => (getMeta().logPreview ? 'On' : 'Off'),
+                text: 'The Health Log is for tracking symptoms, readings and medications over time. Turn it on to see it on the home screen. Turning it off keeps your log entries.',
+                toggle: { id: 'logPreviewBtn', label: 'Show the Health Log', on: () => !!getMeta().logPreview, set: setPreview },
+              },
+          { label: 'Replay the Tutorial', text: 'See the welcome steps again.', actions: [{ label: 'Start Tutorial', id: 'tourBtn', run: () => (settings.close(), startTour(false)) }] },
+        ],
+      },
+      {
+        title: 'Erase',
+        items: [
+          {
+            label: 'Erase Everything',
+            danger: true,
+            text: 'Delete all of your profile information saved on this device.' + (logAllowed() ? ' Your Health Log is kept; erase it from the Health Log’s own settings.' : '') + ' Save a backup first if you might want it.',
+            actions: [{ label: 'Erase Everything', id: 'eraseBtn', danger: true, run: eraseProfile }],
+          },
+        ],
+      },
+    ]);
+    if (!settings.open) settings.showModal();
   }
   document.querySelectorAll('.settings-open').forEach((b) => b.addEventListener('click', openSettings));
 
@@ -241,11 +281,6 @@
     renderNotices();
     toast('Backup file saved.');
   }
-  $('#exportBtn').addEventListener('click', exportBackup);
-  $('#importBtn').addEventListener('click', () => {
-    settings.close();
-    $('#importFile').click();
-  });
   $('#importFile').addEventListener('change', async (e) => {
     const f = e.target.files[0];
     e.target.value = '';
@@ -256,24 +291,17 @@
       toast('That file could not be read.');
     }
   });
-  $('#logPreviewBtn').addEventListener('click', () => {
-    const on = !getMeta().logPreview;
+  function setPreview(on) {
     setMeta({ logPreview: on });
-    settings.close();
     if (!$('#homeView').hidden) renderHome();
-    toast(on ? 'Health Log preview turned on. Open it from the home screen.' : 'Health Log preview turned off.');
-  });
-  $('#tourBtn').addEventListener('click', () => {
-    settings.close();
-    startTour(false);
-  });
+  }
 
   /* ---------- Share this site ---------- */
   // Only the site's address is shared, never anything the person entered
   const siteUrl = () => location.origin + location.pathname;
   const SHARE_TEXT = 'Personal Health Profile: keep your health information in one place and bring it to appointments.';
   const share = $('#shareDialog');
-  $('#shareBtn').addEventListener('click', () => {
+  function openShare() {
     settings.close();
     $('#shareUrl').value = siteUrl();
     // The device's share menu covers texts, email and every app; browsers without one get a note to copy the link
@@ -281,7 +309,7 @@
     $('#shareFallback').hidden = !!navigator.share;
     $('#shareCopy').textContent = 'Copy link';
     share.showModal();
-  });
+  }
   $('#shareNative').addEventListener('click', async () => {
     try {
       await navigator.share({ title: 'Personal Health Profile', text: SHARE_TEXT, url: siteUrl() });
@@ -308,13 +336,13 @@
       setTimeout(() => ($('#shareCopy').textContent = 'Copy link'), 2500);
     } else field.select(); // leave it selected so it can be copied by hand
   });
-  $('#eraseBtn').addEventListener('click', async () => {
+  async function eraseProfile() {
     settings.close();
     const keepsLog = logAllowed() ? ' Your Health Log is kept; erase it from the Health Log’s own settings.' : '';
     if (!(await askConfirm('Are you sure?', 'This deletes all of your profile information saved on this device.' + keepsLog, 'Erase', true))) return;
     replaceState(blank(), 'Everything erased.');
     goHome();
-  });
+  }
 
   /* ---------- Notices: install tip and backup reminder ---------- */
   // Kept apart from the profile so erasing or restoring a profile does not bring tips back

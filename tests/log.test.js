@@ -40,7 +40,11 @@ const clickText = (p, sel, text) =>
 
   // Turn the preview on in Settings
   await clickText(page, '#homeView .settings-open', 'Settings');
+  await clickText(page, '#settingsDialog .set-label', 'Health Log Preview');
   await page.click('#logPreviewBtn');
+  await wait(200);
+  ok((await page.$eval('#logPreviewBtn', (b) => b.getAttribute('aria-checked'))) === 'true', 'the preview is an on/off switch on its own page');
+  await clickText(page, '#settingsDialog button', 'Close');
   await wait(300);
   ok(await vis(page, '#homeLog'), 'preview on: the Health Log appears on the home screen');
   await page.screenshot({ path: OUT + '/log-0-home.png' });
@@ -285,7 +289,11 @@ const clickText = (p, sel, text) =>
 
   // Sample year: charts and Insights
   await page.click('#logSettingsBtn');
-  await clickText(page, '.log-dialog .setting b', 'Try it with sample entries');
+  const logRows = await page.$$eval('.log-dialog .set-row .set-label', (l) => l.map((x) => x.textContent));
+  ok(logRows.join() === 'What You Keep Track Of,Simple View,Save a Backup,Restore From Backup,Sample Entries,Erase the Health Log', 'Health Log settings, capitalized: ' + logRows.join(', '));
+  await page.screenshot({ path: OUT + '/log-settings.png' });
+  await clickText(page, '.log-dialog .set-label', 'Sample Entries');
+  await clickText(page, '.log-dialog .set-actions button', 'Add Sample Entries');
   await page.waitForFunction(() => PHP.log.all().length > 1000, { timeout: 10000 });
   await wait(300);
   await clickText(page, '.log-tab', 'Trends');

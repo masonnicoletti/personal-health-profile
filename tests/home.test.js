@@ -96,12 +96,23 @@ const clickText = (p, sel, text) =>
 
   // Settings
   await clickText(page, '#homeView .settings-open', 'Settings');
-  const opts = await page.$$eval('#settingsDialog .setting b', (bs) => bs.map((b) => b.textContent));
-  ok(opts.join() === 'Save a backup,Restore from backup,Share this site,Health Log preview,Replay the tutorial,Erase everything', 'settings, without Load sample data: ' + opts.join(', '));
+  const opts = await page.$$eval('#settingsDialog .set-row .set-label', (bs) => bs.map((b) => b.textContent));
+  ok(opts.join() === 'Save a Backup,Restore From Backup,Share This Site,Health Log Preview,Replay the Tutorial,Erase Everything', 'settings, capitalized, without Load sample data: ' + opts.join(', '));
+  const groups = await page.$$eval('#settingsDialog .set-group-title', (t) => t.map((x) => x.textContent));
+  ok(groups.join() === 'Your Information,General,Erase', 'in groups: ' + groups.join(', '));
+  ok(!(await page.evaluate(() => [...document.querySelectorAll('#settingsDialog .set-row')].some((r) => r.querySelector('p, .set-text')))), 'the first page shows names only, no descriptions');
+  await page.screenshot({ path: OUT + '/home-5b-settings-list.png' });
+  await clickText(page, '#settingsDialog .set-label', 'Save a Backup');
+  const pageView = await page.evaluate(() => ({ back: document.querySelector('#settingsDialog .set-back').textContent, h: document.querySelector('#settingsDialog h2').textContent, text: document.querySelector('#settingsDialog .set-text').textContent, btn: document.querySelector('#exportBtn').textContent }));
+  ok(pageView.back === '\u2039 Settings' && pageView.h === 'Save a Backup' && /Download a copy/.test(pageView.text) && pageView.btn === 'Save Backup', 'a setting opens its own page with the explanation and its button: ' + JSON.stringify(pageView));
+  await page.screenshot({ path: OUT + '/home-5c-settings-page.png' });
+  await page.click('#settingsDialog .set-back');
+  ok((await page.$$('#settingsDialog .set-row')).length === 6, 'Back returns to the list');
   ok((await page.evaluate(() => typeof PHP.sampleData)) === 'undefined', 'sample profile is not shipped with the app');
 
   // Share this site: one box that opens the device's share menu (stand-in here, since headless Chrome may not have one)
   await page.evaluate(() => Object.defineProperty(navigator, 'share', { configurable: true, value: async (d) => { window.__shared = d; } }));
+  await clickText(page, '#settingsDialog .set-label', 'Share This Site');
   await page.click('#shareBtn');
   const sh = await page.evaluate(() => ({
     open: document.querySelector('#shareDialog').open,
@@ -123,6 +134,7 @@ const clickText = (p, sel, text) =>
   // Without a share menu, the box is replaced by a note to copy the link
   await page.evaluate(() => Object.defineProperty(navigator, 'share', { configurable: true, value: undefined }));
   await clickText(page, '#homeView .settings-open', 'Settings');
+  await clickText(page, '#settingsDialog .set-label', 'Share This Site');
   await page.click('#shareBtn');
   ok(await page.evaluate(() => document.querySelector('#shareNative').hidden && !document.querySelector('#shareFallback').hidden), 'browsers without a share menu see the copy-link note');
   await page.browserContext().overridePermissions(site, ['clipboard-read', 'clipboard-write']);
@@ -133,6 +145,7 @@ const clickText = (p, sel, text) =>
   await clickText(page, '#shareDialog button', 'Close');
   await clickText(page, '#homeView .settings-open', 'Settings');
   await page.screenshot({ path: OUT + '/home-5-settings.png' });
+  await clickText(page, '#settingsDialog .set-label', 'Erase Everything');
   await page.click('#eraseBtn');
   const conf = await page.evaluate(() => ({
     open: document.querySelector('#confirmDialog').open,
@@ -145,6 +158,7 @@ const clickText = (p, sel, text) =>
   await wait(100);
   ok(await page.evaluate(() => PHP.fullName(PHP._debug.state.data.basic.values) === 'Margaret Ellis'), 'Cancel keeps everything');
   await clickText(page, '#homeView .settings-open', 'Settings');
+  await clickText(page, '#settingsDialog .set-label', 'Erase Everything');
   await page.click('#eraseBtn');
   await clickText(page, '#confirmDialog button', 'Erase');
   await wait(200);

@@ -162,7 +162,11 @@ async function openLog(p) {
 
   // Sign out on A clears the device; a passkey signs back in, then the password unlocks this device once
   await A.click('#logSettingsBtn');
-  await clickText(A, '.log-dialog .setting b', 'Sign out');
+  const accRows = await A.$$eval('.log-dialog .set-row .set-label', (l) => l.map((x) => x.textContent));
+  ok(accRows.slice(0, 6).join() === 'Signed In As,Plan,Passkeys,Change Password,New Recovery Key,Sign Out' && accRows[accRows.length - 1] === 'Delete Account', 'account settings: ' + accRows.join(', '));
+  await A.screenshot({ path: OUT + '/sync-settings.png' });
+  await clickText(A, '.log-dialog .set-label', 'Sign Out');
+  await clickText(A, '.log-dialog .set-actions button', 'Sign Out');
   await until(A, () => document.querySelector('#logMain h2') && document.querySelector('#logMain h2').textContent === 'Health Log');
   ok((await count(A)) === 0 && !(await A.evaluate(() => PHP.log.metaGet('device'))), 'signing out removes the entries and keys from this device');
   await clickText(A, '#logMain button', 'Sign in');
@@ -237,7 +241,8 @@ async function openLog(p) {
   await openLog(C);
   await until(C, () => !document.getElementById('logTabs').hidden);
   await C.click('#logSettingsBtn');
-  await clickText(C, '.log-dialog .setting b', 'Delete account');
+  await clickText(C, '.log-dialog .set-label', 'Delete Account');
+  await clickText(C, '.log-dialog .set-actions button', 'Delete Account');
   await wait(150);
   await C.click('#confirmOk');
   await until(C, () => document.querySelector('#logMain h2').textContent === 'Health Log');

@@ -1004,3 +1004,56 @@ dialog.log-dialog { width: min(640px, calc(100vw - 32px)); }
 .f > .check.when-today { min-height: 44px; font-size: 1rem; color: var(--text); }
 .when-other { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .when-other > * { flex: 1 1 150px; min-width: 0; width: auto; }
+
+/* Settings: names in groups; each opens its own page */
+.settings .panel-head { margin-bottom: 18px; }
+.set-group + .set-group { margin-top: 22px; }
+.set-group-title { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--sub); margin: 0 0 8px 4px; }
+.set-list { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+.set-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  padding: 0 16px;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--text);
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.set-row + .set-row { border-top: 1px solid var(--border); }
+button.set-row:hover { background: var(--accent-soft); }
+button.set-row:focus-visible { outline: none; box-shadow: inset var(--focus); }
+.set-label { flex: 1; min-width: 0; }
+.set-value { color: var(--sub); font-size: 0.89rem; font-weight: 400; overflow-wrap: anywhere; text-align: right; }
+.set-chevron { color: var(--muted); font-size: 1.5rem; line-height: 1; margin-top: -2px; }
+.set-row.danger .set-label { color: var(--danger); }
+.set-row.info { cursor: default; }
+.set-back {
+  font: inherit;
+  font-size: 0.94rem;
+  font-weight: 600;
+  color: var(--accent);
+  background: none;
+  border: 0;
+  padding: 6px 0;
+  margin: -6px 0 6px;
+  min-height: 40px;
+  cursor: pointer;
+}
+.set-back:hover { text-decoration: underline; }
+.set-back:focus-visible { outline: none; box-shadow: var(--focus); border-radius: 6px; }
+.set-text { color: var(--text); line-height: 1.6; }
+.set-note { color: var(--sub); font-size: 0.89rem; margin-top: 8px; }
+.set-toggle { margin-top: 16px; padding: 4px 16px; border: 1px solid var(--border); border-radius: var(--radius); }
+.set-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.btn.danger-solid { background: var(--danger); color: #fff; }
+.btn.danger-solid:hover { background: #8a2f2f; }
+@media (max-width: 640px) {
+  .set-actions .btn { flex: 1 1 100%; }
+}

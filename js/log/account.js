@@ -549,16 +549,42 @@
     }
   }
 
-  // Rows for the log's Settings dialog
-  AC.settingsItems = function (close, item) {
-    if (!session) return [];
-    return [
-      h('div', { class: 'account-who' }, h('b', { text: session.email }), h('span', { text: AC.planText() + (L.readOnly ? ' · read and export only' : '') })),
-      item('Passkeys', 'Sign in with Face ID, a fingerprint or your screen lock.', () => (close(), passkeys())),
-      item('Change password', 'Your entries are re-locked with the new password.', () => (close(), changePassword())),
-      item('New recovery key', 'Make a new key if the old one is lost. The old one stops working.', () => (close(), newRecoveryKey())),
-      item('Sign out', 'Removes your Health Log from this device. It stays in your account.', () => (close(), signOut(false))),
-      item('Delete account', 'Delete your account and every entry in it, on all devices.', () => deleteAccount(close), 'danger'),
-    ];
+  // The account's part of the log's Settings (see A.settingsPanel): main rows, and the delete row for the Erase group
+  AC.settingsItems = function (close) {
+    if (!session) return { main: [], erase: [] };
+    return {
+      main: [
+        { label: 'Signed In As', info: session.email },
+        { label: 'Plan', info: AC.planText() + (L.readOnly ? ', read and export only' : '') },
+        {
+          label: 'Passkeys',
+          text: 'Sign in with Face ID, a fingerprint or your device’s screen lock instead of typing your password. On a new device you’ll still enter your password once to unlock your entries.',
+          actions: [{ label: 'Manage Passkeys', run: () => (close(), passkeys()) }],
+        },
+        {
+          label: 'Change Password',
+          text: 'Your entries are locked with your password, so they are re-locked with the new one. Your recovery key keeps working.',
+          actions: [{ label: 'Change Password', run: () => (close(), changePassword()) }],
+        },
+        {
+          label: 'New Recovery Key',
+          text: 'Make a new recovery key if the old one is lost. The old one stops working.',
+          actions: [{ label: 'Make a New Key', run: () => (close(), newRecoveryKey()) }],
+        },
+        {
+          label: 'Sign Out',
+          text: 'Removes your Health Log from this device. Everything stays in your account, ready when you sign in again.',
+          actions: [{ label: 'Sign Out', run: () => (close(), signOut(false)) }],
+        },
+      ],
+      erase: [
+        {
+          label: 'Delete Account',
+          danger: true,
+          text: 'Permanently delete your account and every Health Log entry stored with it, on all devices. Your profile is not affected.',
+          actions: [{ label: 'Delete Account', danger: true, run: () => deleteAccount(close) }],
+        },
+      ],
+    };
   };
 })();

@@ -87,7 +87,7 @@ Behaviour:
   - Home: Get Started, which opens the tutorial, or Update Profile plus quick actions.
   - Form.
 - Section changes re-render the whole section via `rerender(id)`. The `editing` set (which entries are open for editing) is UI-only and not saved. A new entry (`fresh` set) stays at the bottom of its list until Done, then takes its sorted place; undated entries sort last.
-- Dialogs (Save PDF, preview, Settings, Share, Privacy, Instructions, tutorial, confirm) are native `<dialog>` elements. `.panel` dialogs fill the screen on phones. Close a dialog before showing a toast, because the modal's top layer hides it.
+- Dialogs (Save PDF, preview, Settings, Share, Privacy, Instructions, tutorial, confirm) are native `<dialog>` elements. Both Settings dialogs (the Profile's and the Health Log's) are built with `A.settingsPanel` in `core.js`: the first page lists capitalized setting names in titled groups, with no descriptions; each opens its own page with the explanation, its button or on/off switch, and "‹ Settings" to go back. Destructive settings sit in an Erase group at the end. `.panel` dialogs fill the screen on phones. Close a dialog before showing a toast, because the modal's top layer hides it.
 - Destructive actions call `snapshot()` first, then show an Undo toast.
 
 **PDF preview** (in `js/pdf-panel.js`) renders the same jsPDF output to canvases with PDF.js (`vendor/pdfjs/`), injected as a script only on first use. PDF.js is deliberately not in the service worker's `ASSETS`, to avoid a 1.4 MB download for everyone; it's cached once used.
