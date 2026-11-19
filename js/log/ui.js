@@ -169,11 +169,11 @@
     const obj = JSON.parse(JSON.stringify(rec));
     const K = L.kind(obj.kind);
     const atField = K.fields.find((f) => f.k === 'at');
-    // A new entry starts on its field's usual choice: now, today (all day), or an exact date and time
+    // A new entry starts with Today ticked (the whole day), or for appointments on a date and exact time
     if (isNew && atField && !K.track && !obj.at) {
-      const start = atField.type === 'datetime' ? atField.start || 'now' : 'day';
+      const start = atField.start === 'other' ? 'other' : 'day';
       obj.at = start === 'day' ? PHP.todayISO() : nowAt();
-      if (atField.type === 'datetime') obj._when = start;
+      obj._when = start;
     }
     if (obj.kind === 'measure' && !obj.unit && L.metric(obj.metric)) obj.unit = L.metric(obj.metric).units[0];
     const d = dialog();

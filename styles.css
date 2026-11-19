@@ -988,8 +988,7 @@ dialog.log-dialog { width: min(640px, calc(100vw - 32px)); }
   .quick-rating .rate { height: 46px; }
 }
 
-/* Health Log date and time: quick choices, then the pickers for another day */
-.when-choices { display: flex; flex-wrap: wrap; gap: 8px; }
-.when-choices .preset { min-height: 42px; padding: 0 14px; font-size: 0.86rem; }
-.when-other { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+/* Health Log date and time: the Today checkbox, then a date and time when it's unticked */
+.f > .check.when-today { min-height: 44px; font-size: 1rem; color: var(--text); }
+.when-other { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .when-other > * { flex: 1 1 150px; min-width: 0; width: auto; }

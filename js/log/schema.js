@@ -96,8 +96,8 @@
 
   // Fields use the Profile's field types (js/fields.js) plus datetime, day and rating
   const notes = { k: 'notes', label: 'Notes', type: 'long', w: 'full' };
-  // Date and time: quick choices (Today, Now, part of the day) before any typing; see whenField in js/fields.js.
-  // start: what a new entry begins on ('now', 'day', or 'other' for an exact date and time)
+  // Date and time: a "Today" checkbox first; unticked, a date and a time of day or exact time (whenField in js/fields.js).
+  // A new entry starts with Today ticked, unless start is 'other' (an exact date and time, for appointments)
   const when = (label, opts) => ({ k: 'at', label: label || 'When', type: 'datetime', w: 'full', ...opts });
   L.PARTS = [
     ['Morning', '09:00'],
@@ -136,7 +136,7 @@
       blurb: 'Headache, dizziness, pain, fatigue',
       fields: [
         { k: 'name', label: 'Symptom', type: 'text', w: 'full', suggest: () => [...new Set(names('symptom')().concat(SYMPTOMS))] },
-        when('When', { parts: true, start: 'now' }),
+        when('When', { parts: true }),
         { k: 'severity', label: 'How bad (0 = none, 10 = worst)', type: 'rating', w: 'full', ends: ['None', 'Worst'] },
         { k: 'duration', label: 'How long it lasted', type: 'text', w: 'half', ph: 'e.g. 2 hours' },
         { k: 'where', label: 'Where on the body', type: 'text', w: 'half' },
@@ -152,7 +152,7 @@
       fields: [
         { k: 'metric', label: 'What you measured', type: 'select', w: 'full', noOther: true, redraw: true, opts: () => metricOpts(['vital', 'measure']) },
         { k: 'metricOther', label: 'Name', type: 'text', w: 'full', showIf: (v) => v.metric === 'Other', suggest: () => (L.recent ? L.recent('measure', 'metricOther') : []) },
-        when('When', { parts: true, start: 'now' }),
+        when('When', { parts: true }),
         { k: 'value', label: 'Reading', type: 'number', w: 'third' },
         { k: 'value2', label: 'Bottom number', type: 'number', w: 'third', showIf: (v) => v.metric === 'bp' },
         { k: 'unit', label: 'Unit', type: 'select', w: 'third', noOther: true, opts: (v) => ((L.metric(v.metric) || {}).units || []).filter(Boolean), showIf: (v) => ((L.metric(v.metric) || {}).units || []).filter(Boolean).length > 1 },
@@ -200,7 +200,7 @@
       blurb: 'A value for something you track yourself',
       fields: [
         { k: 'item', label: 'Tracker', type: 'select', w: 'full', redraw: true, opts: itemOpts(['tracker']) },
-        when('When', { parts: true, start: 'day' }),
+        when('When', { parts: true }),
         { k: 'value', label: 'Value', type: 'number', w: 'half', showIf: (v) => ['Number', 'Count'].includes(trackerType(v.item)) },
         { k: 'value', label: 'Rating', type: 'rating', w: 'full', showIf: (v) => trackerType(v.item) === 'Rating (0–10)' },
         { k: 'value', label: 'Answer', type: 'select', opts: ['Yes', 'No'], w: 'half', showIf: (v) => trackerType(v.item) === 'Yes or no' },
@@ -276,7 +276,7 @@
       id: 'note',
       label: 'Note',
       blurb: 'Anything else worth remembering',
-      fields: [when('When', { parts: true, start: 'day' }), { k: 'text', label: 'Note', type: 'long', w: 'full' }],
+      fields: [when('When', { parts: true }), { k: 'text', label: 'Note', type: 'long', w: 'full' }],
       title: (r) => String(r.text || '').split('\n')[0].slice(0, 70) || 'Note',
       sub: (r) => L.fmtWhen(r.at, r.atPart),
     },

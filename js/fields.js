@@ -99,9 +99,7 @@
       wrap.append(h('label', { class: f.meta ? 'check check-lg' : 'check', for: id }, cb, f.label));
       return wrap;
     }
-    // Health Log dates, stored "YYYY-MM-DD" (the whole day) or "YYYY-MM-DDTHH:MM". Quick choices first, so most
-    // entries need no typing: Today (all day), Now, or a part of the day; "Another day or time" opens the pickers.
-    // A part of the day is stored as a typical time (morning 09:00…) plus obj.atPart, which is what's shown.
+    // Health Log dates, stored "YYYY-MM-DD" (the whole day) or "YYYY-MM-DDTHH:MM": a "Today" checkbox first (see whenField)
     if (f.type === 'datetime' || (f.type === 'day' && f.today)) return whenField(f, obj, set, wrap, id);
     if (f.type === 'day') {
       const di = h('input', { type: 'date', id, class: 'native-date' });
@@ -372,49 +370,40 @@
     });
   }
 
+  // Today, ticked: the whole of today, nothing else to enter. Unticked: a date, and (for times) all day, a part of the
+  // day or an exact time. A part of the day is stored as a typical time (morning 09:00…) plus obj.atPart, shown as
+  // "morning". Whether Today is ticked is remembered on the entry while it's open (obj._when; not saved).
   function whenField(f, obj, set, wrap, id) {
     const PARTS = (PHP.log && PHP.log.PARTS) || [];
     const partTime = (p) => (PARTS.find((x) => x[0] === p) || [p, '12:00'])[1];
-    const pad = (n) => String(n).padStart(2, '0');
     const today = PHP.todayISO();
-    const now = () => {
-      const d = new Date();
-      return `${today}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-    };
     const timed = f.type === 'datetime';
     const [d0, t0] = String(obj[f.k] || '').split('T');
-    // The choice is remembered on the entry while it's open (obj._when; not saved)
-    let mode = obj._when || (d0 === today && !t0 ? 'day' : timed && d0 === today && obj.atPart && f.parts ? 'part:' + obj.atPart : !obj[f.k] && !timed ? 'day' : 'other');
-    if (mode === 'day' && !obj[f.k]) obj[f.k] = today; // what's shown is what's saved
-    const choices = [['day', timed ? 'Today, all day' : 'Today']]
-      .concat(timed && f.start !== 'other' ? [['now', 'Now']] : [])
-      .concat(timed && f.parts ? PARTS.map(([p]) => ['part:' + p, p]) : [])
-      .concat([['other', timed ? 'Another day or time' : 'Another day']]);
+    let isToday = obj._when ? obj._when === 'day' : (d0 === today && !t0) || (!obj[f.k] && f.start !== 'other');
+    if (isToday && !obj[f.k]) obj[f.k] = today; // what's shown is what's saved
 
-    // Another day: a date, and (for times) all day, a part of the day, or an exact time
+    const cb = h('input', { type: 'checkbox', id });
+    cb.checked = isToday;
     const di = h('input', { type: 'date', class: 'native-date', 'aria-label': f.label + ', date' });
     di.value = d0 || today;
-    const sel = timed ? h('select', { 'aria-label': f.label + ', time of day' }, [['day', 'All day']].concat(f.parts ? PARTS.map(([p]) => ['part:' + p, p]) : []).concat([['exact', 'Exact time']]).map(([v, t]) => h('option', { value: v, text: t }))) : null;
+    const sel = timed
+      ? h('select', { 'aria-label': f.label + ', time of day' }, [['day', 'All day']].concat(f.parts ? PARTS.map(([p]) => ['part:' + p, p]) : []).concat([['exact', 'Exact time']]).map(([v, t]) => h('option', { value: v, text: t })))
+      : null;
     const ti = timed ? h('input', { type: 'time', class: 'native-time', 'aria-label': f.label + ', time' }) : null;
     if (sel) {
-      sel.value = t0 ? (obj.atPart && f.parts ? 'part:' + obj.atPart : 'exact') : 'day';
+      sel.value = t0 ? (obj.atPart && f.parts ? 'part:' + obj.atPart : 'exact') : f.start === 'other' && !obj[f.k] ? 'exact' : 'day';
       ti.value = t0 && !obj.atPart ? t0 : '';
     }
     const other = h('div', { class: 'when-other' }, di, sel, ti);
     const sync = () => {
-      other.hidden = mode !== 'other';
+      other.hidden = isToday;
       if (ti) ti.hidden = sel.value !== 'exact';
-      pills.querySelectorAll('.preset').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === mode)));
     };
     const apply = () => {
       let at;
       let part = null;
-      if (mode === 'day') at = today;
-      else if (mode === 'now') at = now();
-      else if (mode.startsWith('part:')) {
-        part = mode.slice(5);
-        at = `${today}T${partTime(part)}`;
-      } else if (!di.value) at = '';
+      if (isToday) at = today;
+      else if (!di.value) at = '';
       else if (!sel || sel.value === 'day') at = di.value;
       else if (sel.value === 'exact') at = ti.value ? `${di.value}T${ti.value}` : di.value;
       else {
@@ -423,35 +412,22 @@
       }
       if (part) obj.atPart = part;
       else delete obj.atPart;
-      obj._when = mode;
+      obj._when = isToday ? 'day' : 'other';
       sync();
       set(at);
     };
-    const pills = h(
-      'div',
-      { class: 'when-choices', role: 'radiogroup', 'aria-labelledby': id + 'l' },
-      choices.map(([v, t]) =>
-        h('button', {
-          type: 'button',
-          role: 'radio',
-          class: 'preset',
-          'data-v': v,
-          text: t,
-          onclick: () => {
-            mode = v;
-            apply();
-            if (v === 'other') (sel && sel.value === 'exact' ? ti : di).focus();
-          },
-        })
-      )
-    );
+    cb.addEventListener('change', () => {
+      isToday = cb.checked;
+      apply();
+      if (!isToday) (sel || di).focus();
+    });
     di.addEventListener('change', apply);
     if (sel) sel.addEventListener('change', () => (apply(), sel.value === 'exact' && ti.focus()));
     if (ti) ti.addEventListener('change', apply);
     sync();
     wrap.setAttribute('role', 'group');
     wrap.setAttribute('aria-labelledby', id + 'l');
-    wrap.append(h('span', { class: 'lbl', id: id + 'l', text: f.label }), pills, other);
+    wrap.append(h('span', { class: 'lbl', id: id + 'l', text: f.label }), h('label', { class: 'check when-today', for: id }, cb, 'Today'), other);
     return wrap;
   }
 

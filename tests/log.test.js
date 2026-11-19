@@ -119,7 +119,7 @@ const clickText = (p, sel, text) =>
   await wait(300);
   let recs = await page.evaluate(() => PHP.log.all());
   const sym = recs.filter((r) => r.kind === 'symptom').sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
-  ok(sym && sym.name === 'Headache' && sym.severity === '6' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(sym.at) && sym.createdAt && sym.updatedAt, 'symptom saved with a time and severity: ' + JSON.stringify(sym));
+  ok(sym && sym.name === 'Headache' && sym.severity === '6' && sym.at === (await page.evaluate(() => PHP.todayISO())) && sym.createdAt && sym.updatedAt, 'symptom saved for today with its severity: ' + JSON.stringify(sym));
   ok(await page.evaluate(() => [...document.querySelectorAll('#logMain .log-row .t')].some((t) => t.textContent === 'Headache')), 'it shows under Logged today');
   ok(await page.evaluate(() => [...document.querySelectorAll('#logMain .shortcut')].some((t) => t.textContent === 'Headache2 today, last 6/10')), 'and its button counts it');
 
@@ -177,33 +177,36 @@ const clickText = (p, sel, text) =>
   await wait(400);
   ok((await page.evaluate(() => PHP.log.byKind('symptom').length)) === 2, 'Undo brings it back');
 
-  // Dates and times without typing
+  // Dates and times: a Today checkbox; unticked, a date and a time of day or exact time
   const today = await page.evaluate(() => PHP.todayISO());
-  const checked = () => page.$$eval('.log-dialog .when-choices .preset[aria-checked=true]', (b) => b.map((x) => x.textContent).join());
+  const todayBox = () => page.$eval('.log-dialog .when-today input', (c) => c.checked);
+  const otherHidden = () => page.$eval('.log-dialog .when-other', (e) => e.hidden);
   await clickText(page, '#logMain .shortcut.other b', '+ Something else');
   await clickText(page, '.log-dialog .setting b', 'Note');
   await wait(100);
-  ok((await checked()) === 'Today, all day' && (await page.$eval('.log-dialog .when-other', (e) => e.hidden)), 'a note starts on "Today, all day", with no date or time to enter');
+  ok((await todayBox()) && (await otherHidden()), 'a new entry starts with Today ticked and no date or time to enter');
   await page.type('.log-dialog textarea', 'Felt better after lunch');
   await clickText(page, '.log-dialog button', 'Save');
   await wait(300);
-  ok((await page.evaluate(() => PHP.log.byKind('note')[0].at)) === today, 'saved for the whole day: ' + (await page.evaluate(() => PHP.log.byKind('note')[0].at)));
+  ok((await page.evaluate(() => PHP.log.byKind('note')[0].at)) === today, 'saved for the whole of today');
   await clickText(page, '#logMain .shortcut.other b', '+ Something else');
   await clickText(page, '.log-dialog .setting b', 'Symptom');
   await wait(100);
-  const symChoices = await page.$$eval('.log-dialog .when-choices .preset', (b) => b.map((x) => x.textContent).join());
-  ok(symChoices === 'Today, all day,Now,Morning,Afternoon,Evening,Night,Another day or time' && (await checked()) === 'Now', 'a symptom offers parts of the day and starts on Now');
   await page.type('.log-dialog input[type=text]', 'Cough');
-  await clickText(page, '.log-dialog .when-choices .preset', 'Morning');
+  await page.click('.log-dialog .when-today input');
+  await wait(100);
+  const times = await page.$$eval('.log-dialog .when-other select option', (o) => o.map((x) => x.textContent).join());
+  ok(!(await otherHidden()) && (await page.$eval('.log-dialog .when-other input[type=date]', (i) => i.value)) === today && times === 'All day,Morning,Afternoon,Evening,Night,Exact time', 'unticking Today shows the date and a time of day: ' + times);
+  await page.select('.log-dialog .when-other select', 'part:Morning');
+  await page.screenshot({ path: OUT + '/log-2b-when.png' });
   await clickText(page, '.log-dialog button', 'Save');
   await wait(300);
   let cough = await page.evaluate(() => PHP.log.byKind('symptom').find((r) => r.name === 'Cough'));
-  ok(cough.at === today + 'T09:00' && cough.atPart === 'Morning' && !('_when' in cough), 'Morning is saved as the morning of today: ' + JSON.stringify(cough));
+  ok(cough.at === today + 'T09:00' && cough.atPart === 'Morning' && !('_when' in cough), 'Morning is saved as the morning of that day: ' + JSON.stringify(cough));
   ok(await page.evaluate(() => [...document.querySelectorAll('#logMain .log-row .s')].some((s) => /, morning$/.test(s.textContent))), 'and shown as "morning", not a clock time');
   await page.evaluate(() => [...document.querySelectorAll('#logMain .log-row-main')].find((b) => b.textContent.startsWith('Cough')).click());
   await wait(100);
-  ok((await checked()) === 'Morning', 'reopening it shows Morning chosen');
-  await clickText(page, '.log-dialog .when-choices .preset', 'Another day or time');
+  ok(!(await todayBox()) && (await page.$eval('.log-dialog .when-other select', (s) => s.value)) === 'part:Morning', 'reopening it shows Morning');
   await page.evaluate(() => {
     const o = document.querySelector('.log-dialog .when-other');
     const d = o.querySelector('input[type=date]');
@@ -216,11 +219,16 @@ const clickText = (p, sel, text) =>
     t.value = '07:30';
     t.dispatchEvent(new Event('change'));
   });
-  await page.screenshot({ path: OUT + '/log-2b-when.png' });
   await clickText(page, '.log-dialog button', 'Save');
   await wait(300);
   cough = await page.evaluate(() => PHP.log.byKind('symptom').find((r) => r.name === 'Cough'));
   ok(cough.at === '2026-11-01T07:30' && !cough.atPart, 'another day and an exact time: ' + JSON.stringify(cough));
+  await clickText(page, '#logMain .shortcut.other b', '+ Something else');
+  await clickText(page, '.log-dialog .setting b', 'Appointment');
+  await wait(100);
+  ok(!(await todayBox()) && (await page.$eval('.log-dialog .when-other select', (s) => s.value)) === 'exact' && /^\d\d:\d\d$/.test(await page.$eval('.log-dialog .when-other input[type=time]', (i) => i.value)), 'an appointment starts on a date and exact time');
+  await page.keyboard.press('Escape');
+  await wait(100);
   await page.evaluate(() => PHP.log.remove(PHP.log.all().filter((r) => r.name === 'Cough' || r.kind === 'note').map((r) => r.id)));
   await wait(200);
 
