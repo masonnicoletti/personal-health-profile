@@ -45,19 +45,61 @@ const clickText = (p, sel, text) =>
   ok(await vis(page, '#homeLog'), 'preview on: the Health Log appears on the home screen');
   await page.screenshot({ path: OUT + '/log-0-home.png' });
   await page.click('#homeLogBtn');
-  await page.waitForSelector('#logView:not([hidden]) .log-tab');
+  await page.waitForSelector('#logView:not([hidden]) #logMain h2');
   await wait(200);
   ok((await page.evaluate(() => location.hash)) === '#log' && (await vis(page, '#logMain')), 'Open Health Log shows the log at #log');
+
+  // First time: choose what to keep track of
+  ok((await page.$eval('#logMain h2', (e) => e.textContent)) === 'What would you like to keep track of?' && (await page.$eval('#logTabs', (e) => e.hidden)), 'the first visit asks what to keep track of');
+  const focusOpts = await page.$$eval('.focus-opt b', (b) => b.map((x) => x.textContent));
+  ok(focusOpts.join() === 'Heart and blood pressure,Diabetes and blood sugar,Pain, migraines and arthritis,Mood, sleep and mental health', 'four focuses: ' + focusOpts.join(' | '));
+  await clickText(page, '.focus-opt b', 'Pain, migraines and arthritis');
+  await wait(100);
+  const offered = await page.$$eval('#logMain .checklist label', (l) => l.map((x) => x.textContent));
+  ok(offered.join() === 'Alcohol,Caffeine (cups),Skipped meal,Screen time (hours)', 'it offers the usual triggers as trackers: ' + offered.join(', '));
+  await page.evaluate(() => [...document.querySelectorAll('#logMain .checklist label')].find((l) => l.textContent.startsWith('Screen time')).click());
+  await page.screenshot({ path: OUT + '/log-0b-setup.png' });
+  await clickText(page, '#logMain button', 'Done');
+  await page.waitForSelector('#logView:not([hidden]) .log-tab');
+  await wait(200);
   const tabs = await page.$$eval('.log-tab', (b) => b.map((x) => x.textContent));
-  ok(tabs.join() === 'Today,History,Things I track,Trends,Timeline,Insights', 'tabs: ' + tabs.join(', '));
-  await page.screenshot({ path: OUT + '/log-1-today-empty.png' });
+  ok(tabs.join() === 'Today,Trends,Insights,More', 'the simple view has three tabs and More: ' + tabs.join(', '));
+  ok((await page.evaluate(() => PHP.log.byKind('tracker').map((t) => t.name).join())) === 'Alcohol,Caffeine,Skipped meal', 'the ticked trackers are created, the unticked one is not');
+  const sc = await page.$$eval('#logMain .shortcut b', (b) => b.map((x) => x.textContent));
+  ok(sc.join() === 'Headache,Migraine,Joint pain,Back pain,Alcohol,+1 Caffeine,Skipped meal,+ Something else', 'Today has shortcuts for the focus: ' + sc.join(', '));
+  ok(await page.evaluate(() => [...document.querySelectorAll('#logMain .chip')].some((c) => c.textContent === 'Daily check-in')), 'and a reminder that the check-in isn’t done yet');
+  const qs = await page.$$eval('#logCheckin .f:not([hidden]) > .lbl, #logCheckin .f:not([hidden]) > label', (l) => l.map((x) => x.textContent));
+  ok(qs.join() === 'Mood,Stress,Pain,Hours slept last night,Sleep quality,Notes', 'the check-in asks only what the focus needs: ' + qs.join(', '));
+  // One tap logs a tracker
+  await clickText(page, '#logMain .shortcut b', '+1 Caffeine');
+  await wait(300);
+  await clickText(page, '#logMain .shortcut b', '+1 Caffeine');
+  await wait(300);
+  await clickText(page, '#logMain .shortcut b', 'Alcohol');
+  await wait(300);
+  const tr = await page.evaluate(() => PHP.log.byKind('track').map((r) => PHP.log.get(r.item).name + ':' + r.value).sort().join());
+  ok(tr === 'Alcohol:Yes,Caffeine:1,Caffeine:1', 'one tap logs a tracker: ' + tr);
+  ok(await page.evaluate(() => [...document.querySelectorAll('#logMain .shortcut')].some((s) => s.textContent === '+1 Caffeine2 cups today')), 'the shortcut shows today’s total');
+  await clickText(page, '#logMain .shortcut b', 'Alcohol');
+  await wait(300);
+  ok((await page.evaluate(() => PHP.log.byKind('track').length)) === 3, 'a yes/no tracker is logged once a day');
+  await page.screenshot({ path: OUT + '/log-1-today-focus.png', fullPage: true });
+  await clickText(page, '.log-tab', 'More');
+  await wait(100);
+  ok((await page.$$eval('#logMain .setting b', (b) => b.map((x) => x.textContent))).join() === 'History,Things I track,Timeline,Show all tabs', 'More holds the other screens');
+  await clickText(page, '#logMain .setting b', 'Show all tabs');
+  await wait(300);
+  const all = await page.$$eval('.log-tab', (b) => b.map((x) => x.textContent));
+  ok(all.join() === 'Today,History,Things I track,Trends,Timeline,Insights', 'Show all tabs: ' + all.join(', '));
+  await clickText(page, '.log-tab', 'Today');
+  await wait(100);
 
   // Log a symptom through the picker
-  await clickText(page, '#logMain button', '+ Log something');
+  await clickText(page, '#logMain .shortcut.other b', '+ Something else');
   await wait(100);
-  ok(await page.evaluate(() => document.querySelector('.log-dialog').open), 'Log something opens the picker');
+  ok(await page.evaluate(() => document.querySelector('.log-dialog').open), '+ Something else opens the full list');
   const disabled = await page.$$eval('.log-dialog .setting:disabled b', (b) => b.map((x) => x.textContent));
-  ok(disabled.includes('Medication or supplement change') && disabled.includes('Tracker entry'), 'dose changes and tracker entries wait until there is something to attach them to');
+  ok(disabled.includes('Medication or supplement change') && !disabled.includes('Tracker entry'), 'dose changes wait until there is a medication to attach them to');
   await clickText(page, '.log-dialog .setting b', 'Symptom');
   await wait(100);
   await page.type('.log-dialog input[type=text]', 'Headache');
@@ -69,10 +111,10 @@ const clickText = (p, sel, text) =>
   const sym = recs.find((r) => r.kind === 'symptom');
   ok(sym && sym.name === 'Headache' && sym.severity === '6' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(sym.at) && sym.createdAt && sym.updatedAt, 'symptom saved with a time and severity: ' + JSON.stringify(sym));
   ok(await page.evaluate(() => [...document.querySelectorAll('#logMain .log-row .t')].some((t) => t.textContent === 'Headache')), 'it shows under Logged today');
-  ok(await page.evaluate(() => [...document.querySelectorAll('#logMain .chip')].some((t) => t.textContent === 'Headache')), 'and as a one-tap chip to log it again');
+  ok(await page.evaluate(() => [...document.querySelectorAll('#logMain .shortcut')].some((t) => t.textContent === 'Headache1 today')), 'and its shortcut counts it');
 
   // Empty forms are not saved
-  await clickText(page, '#logMain button', '+ Log something');
+  await clickText(page, '#logMain .shortcut.other b', '+ Something else');
   await clickText(page, '.log-dialog .setting b', 'Note');
   await clickText(page, '.log-dialog button', 'Save');
   ok((await page.evaluate(() => document.querySelector('.log-dialog').open)) && /Fill in/.test(await page.$eval('.log-dlg-msg', (e) => e.textContent)), 'an empty entry is not saved');
@@ -80,7 +122,7 @@ const clickText = (p, sel, text) =>
   await wait(100);
 
   // A blood pressure reading: picking the measurement brings its own boxes and units
-  await clickText(page, '#logMain button', '+ Log something');
+  await clickText(page, '#logMain .shortcut.other b', '+ Something else');
   await clickText(page, '.log-dialog .setting b', 'Vitals or measurement');
   await page.select('.log-dialog select', 'bp');
   await wait(100);
@@ -110,7 +152,7 @@ const clickText = (p, sel, text) =>
   await page.evaluate(() => [...document.querySelectorAll('#logMain .rating')][1].querySelectorAll('.rate')[4].click());
   await wait(800);
   recs = await page.evaluate(() => PHP.log.all());
-  ok(recs.filter((r) => r.kind === 'checkin').length === 1 && recs.find((r) => r.kind === 'checkin').energy === '4', 'a second tap updates the same check-in');
+  ok(recs.filter((r) => r.kind === 'checkin').length === 1 && recs.find((r) => r.kind === 'checkin').stress === '4', 'a second tap updates the same check-in');
 
   // Edit, delete, undo
   await page.evaluate(() => [...document.querySelectorAll('#logMain .log-row-main')].find((b) => b.textContent.startsWith('Headache')).click());
@@ -147,10 +189,11 @@ const clickText = (p, sel, text) =>
   await page.screenshot({ path: OUT + '/log-3-tracking.png' });
 
   // Saved across reloads (IndexedDB), and kept apart from the Profile
+  const beforeReload = await page.evaluate(() => PHP.log.all().length);
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('#logView:not([hidden]) .log-tab');
   await wait(300);
-  ok((await page.evaluate(() => PHP.log.all().length)) === 5, 'entries are still there after reloading: ' + (await page.evaluate(() => PHP.log.all().length)));
+  ok((await page.evaluate(() => PHP.log.all().length)) === beforeReload && beforeReload === 11 && (await page.evaluate(() => PHP.log.prefs().focuses.join())) === 'pain', 'entries and the chosen focus are still there after reloading: ' + (await page.evaluate(() => PHP.log.all().length)));
   ok(!(await page.evaluate(() => JSON.stringify(localStorage)).then((s) => s.includes('Lisinopril'))), 'nothing from the log is written to the Profile');
 
   // Bring in what the Profile used to log
@@ -184,9 +227,12 @@ const clickText = (p, sel, text) =>
   await wait(400);
   const trendTitles = await page.$$eval('#logMain .log-card h3', (h) => h.map((x) => x.textContent));
   ok(trendTitles.includes('Blood pressure') && trendTitles.includes('Hours slept') && trendTitles.includes('Headache'), 'Trends shows a card per thing logged: ' + trendTitles.slice(0, 8).join(', '));
+  ok((await page.$eval('#logMain .log-section-title', (e) => e.textContent)) === 'Your focus' && trendTitles[0] === 'Pain', 'the focus’s charts come first: ' + trendTitles.slice(0, 3).join(', '));
   ok((await page.$$('#logMain .chart svg')).length >= 6, 'with charts');
   // Hover readout
   const bpBox = await page.evaluateHandle(() => [...document.querySelectorAll('#logMain .log-card')].find((c) => c.querySelector('h3') && c.querySelector('h3').textContent === 'Blood pressure').querySelector('svg rect[tabindex]'));
+  await bpBox.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await wait(100);
   const bb = await bpBox.boundingBox();
   await page.mouse.move(bb.x + bb.width * 0.7, bb.y + bb.height / 2);
   await wait(100);

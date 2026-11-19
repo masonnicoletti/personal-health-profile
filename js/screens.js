@@ -40,7 +40,7 @@
   const logAllowed = () => PHP.cloudConfigured() || !!getMeta().logPreview;
   const logFiles = () =>
     (PHP.cloudConfigured() && !window.PHP_CLOUD ? ['vendor/supabase.js'] : []).concat(
-      ['schema', 'store', 'analytics', 'charts', 'crypto', 'cloud', 'sync', 'account', 'ui', 'report'].map((f) => `js/log/${f}.js`)
+      ['schema', 'store', 'focus', 'analytics', 'charts', 'crypto', 'cloud', 'sync', 'account', 'ui', 'report'].map((f) => `js/log/${f}.js`)
     );
   let logLoading = null;
   function loadLog() {

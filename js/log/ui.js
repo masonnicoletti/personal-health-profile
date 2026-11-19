@@ -19,13 +19,17 @@
     ['timeline', 'Timeline'],
     ['insights', 'Insights'],
   ];
+  // The simple view (the default) keeps three tabs; the rest sit under More
+  const SIMPLE = ['today', 'trends', 'insights', 'more'];
+  const UNDER_MORE = ['history', 'tracking', 'timeline'];
+  const visibleTabs = () => (L.prefs().simple ? SIMPLE.map((id) => TABS.find((t) => t[0] === id) || ['more', 'More']) : TABS);
   const RANGES = [
     [30, '30 days'],
     [90, '90 days'],
     [365, '1 year'],
     [0, 'All'],
   ];
-  let tab = TABS.some(([id]) => id === getMeta().logTab) ? getMeta().logTab : 'today';
+  let tab = TABS.some(([id]) => id === getMeta().logTab) || getMeta().logTab === 'more' ? getMeta().logTab : 'today';
   let rangeDays = [30, 90, 365, 0].includes(getMeta().logRange) ? getMeta().logRange : 90;
   let started = false;
   let quiet = false; // set while this screen saves its own typing, so it isn't redrawn under the cursor
@@ -46,9 +50,6 @@
     if (!started) {
       started = true;
       await L.open();
-      $('#logTabs').replaceChildren(
-        ...TABS.map(([id, label]) => h('button', { type: 'button', role: 'tab', class: 'log-tab', id: 'logtab-' + id, 'aria-controls': 'logMain', text: label, onclick: () => setTab(id) }))
-      );
       $('#logHomeBtn').addEventListener('click', A.goHome);
       $('#logSettingsBtn').addEventListener('click', openSettings);
       $('#logReportBtn').addEventListener('click', () => L.report.open());
@@ -79,16 +80,23 @@
 
   function render() {
     if (locked()) return;
-    TABS.forEach(([id]) => {
-      const b = $('#logtab-' + id);
-      if (b) b.setAttribute('aria-selected', String(id === tab));
-      // On a phone the tabs scroll sideways: keep the chosen one in view
-      if (b && id === tab && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    });
     status();
     const main = $('#logMain');
     main.replaceChildren();
-    ({ today, history, tracking, trends, timeline, insights })[tab](main);
+    // First time: what would you like to keep track of?
+    const prefs = L.prefs();
+    $('#logTabs').hidden = !prefs.setupDone;
+    if (!prefs.setupDone) return setup(main);
+    const tabs = visibleTabs();
+    if (!tabs.some(([id]) => id === tab) && !(prefs.simple && UNDER_MORE.includes(tab))) tab = 'today';
+    const shown = prefs.simple && UNDER_MORE.includes(tab) ? 'more' : tab;
+    $('#logTabs').replaceChildren(
+      ...tabs.map(([id, label]) => h('button', { type: 'button', role: 'tab', class: 'log-tab', id: 'logtab-' + id, 'aria-controls': 'logMain', 'aria-selected': String(id === shown), text: label, onclick: () => setTab(id) }))
+    );
+    // On a phone the tabs scroll sideways: keep the chosen one in view
+    const b = $('#logtab-' + shown);
+    if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    ({ today, history, tracking, trends, timeline, insights, more })[tab](main);
   }
   L.render = render;
 
@@ -284,32 +292,55 @@
         ])
       );
 
+    // What the chosen focuses usually log each day, if not yet logged today
+    const chosen = L.chosen();
+    const existingCheckin = L.byKind('checkin').find((r) => L.dayOf(r) === day);
+    const prompts = L.notYetToday().map((d) => h('button', { type: 'button', class: 'chip', text: d.label, onclick: () => openEditor({ ...d.tpl }) }));
+    if (chosen.length && !(existingCheckin && L.checkinKeys().some((k) => PHP.isFilled(existingCheckin[k]))))
+      prompts.push(h('button', { type: 'button', class: 'chip', text: 'Daily check-in', onclick: () => document.getElementById('logCheckin').scrollIntoView({ behavior: 'smooth', block: 'start' }) }));
+    if (prompts.length) main.append(card(null, h('h2', { text: 'Not yet today' }), h('div', { class: 'chips' }, prompts)));
+
     // Quick logging: the things logged most recently, one tap to start a new entry
     const seen = new Set();
     const quick = [];
+    const shortcuts = L.shortcuts();
+    shortcuts.forEach((s) => seen.add(s.label.toLowerCase()));
     L.all()
       .filter((r) => ['symptom', 'measure', 'track', 'lab'].includes(r.kind))
       .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
       .forEach((r) => {
         const key = r.kind + '|' + (r.name || r.metric + (r.metricOther || '') || r.item || '').toLowerCase();
-        if (seen.has(key) || quick.length >= 8) return;
+        const label = L.kind(r.kind).title(r);
+        if (seen.has(key) || seen.has(label.toLowerCase()) || quick.length >= (shortcuts.length ? 4 : 8)) return;
         seen.add(key);
         const tpl = { kind: r.kind };
         ['name', 'metric', 'metricOther', 'unit', 'unitOther', 'item', 'context', 'where'].forEach((k) => r[k] && (tpl[k] = r[k]));
         quick.push(h('button', { type: 'button', class: 'chip', text: L.kind(r.kind).title(r), onclick: () => openEditor(tpl) }));
       });
-    main.append(
-      card(
-        null,
-        h('div', { class: 'log-hero' }, h('div', {}, h('h2', { text: 'Log something' }), h('p', { class: 'sub', text: 'A symptom, a reading, a visit, a dose change. It takes a few seconds.' })), btn('primary big', '+ Log something', openPicker)),
-        quick.length ? h('div', {}, h('p', { class: 'log-group-label', text: 'Again' }), h('div', { class: 'chips' }, quick)) : null
-      )
-    );
+    if (shortcuts.length)
+      main.append(
+        card(
+          null,
+          h('h2', { text: 'Log' }),
+          h('div', { class: 'shortcuts' }, shortcuts.map((s) => shortcut(s, day)), h('button', { type: 'button', class: 'shortcut other', onclick: openPicker }, h('b', { text: '+ Something else' }), h('span', { text: 'Visits, medicines, labs, notes' }))),
+          quick.length ? h('div', {}, h('p', { class: 'log-group-label', text: 'Again' }), h('div', { class: 'chips' }, quick)) : null
+        )
+      );
+    else
+      main.append(
+        card(
+          null,
+          h('div', { class: 'log-hero' }, h('div', {}, h('h2', { text: 'Log something' }), h('p', { class: 'sub', text: 'A symptom, a reading, a visit, a dose change. It takes a few seconds.' })), btn('primary big', '+ Log something', openPicker)),
+          quick.length ? h('div', {}, h('p', { class: 'log-group-label', text: 'Again' }), h('div', { class: 'chips' }, quick)) : null
+        )
+      );
 
     // Daily check-in, saved as you tap
     const existing = L.byKind('checkin').find((r) => L.dayOf(r) === day);
     const obj = existing ? JSON.parse(JSON.stringify(existing)) : { kind: 'checkin', at: day };
-    const fields = L.kind('checkin').fields.filter((f) => f.k !== 'at');
+    // Only the questions the chosen focuses ask (all of them with no focus)
+    const keys = L.checkinKeys();
+    const fields = L.kind('checkin').fields.filter((f) => keys.includes(f.k) || f.k === 'notes' || (f.k === 'painWhere' && keys.includes('pain')));
     let timer;
     const status = h('span', { class: 'sub log-saved', 'aria-live': 'polite' });
     const store = async () => {
@@ -322,8 +353,9 @@
       status.textContent = 'Saved';
     };
     main.append(
-      card(
-        null,
+      h(
+        'section',
+        { class: 'card log-card', id: 'logCheckin' },
         h('div', { class: 'log-card-head' }, h('h2', { text: "Today's check-in" }), status),
         h('p', { class: 'sub', text: 'Tap a number for each. Skip any you like. A few seconds a day is what lets Insights find patterns.' }),
         A.fieldGrid(fields, obj, () => {
@@ -354,6 +386,146 @@
           )
         )
       );
+  }
+
+  // A big button on Today. Yes/no and count trackers log with one tap; everything else opens a ready-filled entry.
+  function shortcut(s, day) {
+    const todays = L.all().filter((r) => L.dayOf(r) === day);
+    if (s.tracker) {
+      const t = s.tracker;
+      const mine = todays.filter((r) => r.kind === 'track' && r.item === t.id);
+      const total = t.ttype === 'Count' ? mine.reduce((n, r) => n + (parseFloat(r.value) || 0), 0) : mine.filter((r) => r.value === 'Yes').length;
+      const note = t.ttype === 'Yes or no' ? (total ? 'Yes today' : 'Tap if yes today') : t.ttype === 'Count' ? `${total} ${t.unit || ''} today`.replace('  ', ' ') : mine.length ? `${mine[mine.length - 1].value} ${t.unit || ''} today` : 'Tap to log';
+      const oneTap = t.ttype === 'Yes or no' || t.ttype === 'Count';
+      return h(
+        'button',
+        {
+          type: 'button',
+          class: 'shortcut' + (total ? ' done' : ''),
+          onclick: async () => {
+            if (!oneTap) return openEditor({ kind: 'track', item: t.id });
+            if (t.ttype === 'Yes or no' && total) return toast(`${t.name} is already logged for today.`);
+            const saved = await L.save({ kind: 'track', item: t.id, at: nowAt(), value: t.ttype === 'Count' ? '1' : 'Yes' });
+            if (saved) toast(t.ttype === 'Count' ? `Added 1 ${String(t.unit || '').replace(/s$/, '')} of ${t.name.toLowerCase()}.` : `Logged: ${t.name}.`, () => L.undo());
+          },
+        },
+        h('b', { text: t.ttype === 'Count' ? `+1 ${t.name}` : t.name }),
+        h('span', { text: note })
+      );
+    }
+    const tpl = s.tpl;
+    const n = todays.filter((r) => r.kind === tpl.kind && (tpl.name ? String(r.name || '').toLowerCase() === tpl.name.toLowerCase() : r.metric === tpl.metric && (!tpl.context || r.context === tpl.context))).length;
+    return h('button', { type: 'button', class: 'shortcut' + (n ? ' done' : ''), onclick: () => openEditor({ ...tpl }) }, h('b', { text: s.label }), h('span', { text: n ? `${n} today` : 'Tap to log' }));
+  }
+
+  /* ---------- Set-up: what would you like to keep track of? ---------- */
+  function setup(main, again) {
+    const picked = new Set(L.prefs().focuses);
+    let skipTrackers = new Set();
+    const trackersBox = h('div');
+    const drawTrackers = () => {
+      const offer = [];
+      const names = new Set();
+      L.FOCUSES.filter((f) => picked.has(f.id)).forEach((f) =>
+        f.trackers.forEach((t) => {
+          if (names.has(t.name) || L.trackerNamed(t.name)) return;
+          names.add(t.name);
+          offer.push(t);
+        })
+      );
+      trackersBox.replaceChildren(
+        ...(offer.length
+          ? [
+              h('p', { class: 'log-group-label', text: 'Also track' }),
+              h('p', { class: 'sub', text: 'Things that often affect these. Insights checks them for you. Untick any you don’t want.' }),
+              h(
+                'div',
+                { class: 'checklist' },
+                offer.map((t) => {
+                  const id = 'st-' + t.name.replace(/\W/g, '');
+                  const cb = h('input', { type: 'checkbox', id });
+                  cb.checked = !skipTrackers.has(t.name);
+                  cb.addEventListener('change', () => (cb.checked ? skipTrackers.delete(t.name) : skipTrackers.add(t.name)));
+                  return h('label', { class: 'check', for: id }, cb, t.name + (t.unit ? ` (${t.unit})` : ''));
+                })
+              ),
+            ]
+          : [])
+      );
+      trackersBox.offer = offer;
+    };
+    const opts = L.FOCUSES.map((f) =>
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'setting focus-opt',
+          'aria-pressed': String(picked.has(f.id)),
+          onclick: (e) => {
+            picked.has(f.id) ? picked.delete(f.id) : picked.add(f.id);
+            e.currentTarget.setAttribute('aria-pressed', String(picked.has(f.id)));
+            drawTrackers();
+          },
+        },
+        h('b', { text: f.label }),
+        h('span', { text: f.blurb })
+      )
+    );
+    drawTrackers();
+    const done = async (focuses) => {
+      const want = focuses.length ? (trackersBox.offer || []).filter((t) => !skipTrackers.has(t.name)) : [];
+      quiet = true; // no redraws until it's all saved
+      try {
+        for (const t of want) await L.save({ kind: 'tracker', ...t }, { undoable: false });
+        await L.setPrefs({ focuses, setupDone: true });
+      } finally {
+        quiet = false;
+      }
+      ctxCache = null;
+      render();
+      tab = 'today';
+      if (again) toast('Your Health Log is set up for what you track.');
+    };
+    main.append(
+      card(
+        again ? 'What you keep track of' : 'What would you like to keep track of?',
+        h('p', { class: 'sub', text: 'Choose one or more. This puts shortcuts on Today and keeps the daily check-in short. You can change it any time in Settings.' }),
+        h('div', { class: 'settings-list focus-list' }, opts),
+        trackersBox,
+        h(
+          'div',
+          { class: 'dialog-actions' },
+          btn('primary', 'Done', () => done([...picked])),
+          h('span', { class: 'spacer' }),
+          again ? btn('ghost', 'Cancel', () => render()) : h('button', { type: 'button', class: 'link', text: 'Skip: show me everything', onclick: () => done([]) })
+        )
+      )
+    );
+  }
+  L.setupAgain = () => {
+    const main = $('#logMain');
+    main.replaceChildren();
+    $('#logTabs').hidden = true;
+    setup(main, true);
+    window.scrollTo({ top: 0 });
+  };
+
+  // The simple view's fourth tab
+  function more(main) {
+    const go = (id, title, text) => h('button', { type: 'button', class: 'setting', onclick: () => setTab(id) }, h('b', { text: title }), h('span', { text: text }));
+    main.append(
+      card(
+        'More',
+        h(
+          'div',
+          { class: 'settings-list' },
+          go('history', 'History', 'Every entry, newest first, with search.'),
+          go('tracking', 'Things I track', 'Conditions, medications, supplements and your own trackers.'),
+          go('timeline', 'Timeline', 'Conditions, medicines, illnesses, visits and symptoms on one set of dates.'),
+          h('button', { type: 'button', class: 'setting', onclick: () => L.setPrefs({ simple: false }) }, h('b', { text: 'Show all tabs' }), h('span', { text: 'Put these on the tab bar instead. You can switch back in Settings.' }))
+        )
+      )
+    );
   }
 
   /* ---------- History ---------- */
@@ -454,9 +626,18 @@
     const list = AN.seriesList(c).filter((s) => s.group !== 'on' && s.id !== 'm:bp2' && !s.id.startsWith('sx:'));
     if (!list.length) return main.append(card(null, empty('Nothing to chart yet', 'Log a few readings, symptoms or check-ins and they appear here as charts.')));
     let any = false;
+    // What the chosen focuses care about comes first
+    const mine = L.focusSeries().filter((id) => list.some((s) => s.id === id));
+    if (mine.length) {
+      const cards = mine.map((id) => trendCard(c, c.series.get(id), from, to)).filter(Boolean);
+      if (cards.length) {
+        any = true;
+        main.append(h('h2', { class: 'log-section-title', text: 'Your focus' }), ...cards);
+      }
+    }
     GROUP_ORDER.forEach((g) => {
       const cards = list
-        .filter((s) => s.group === g)
+        .filter((s) => s.group === g && !mine.includes(s.id))
         .map((s) => trendCard(c, c.series.get(s.id), from, to))
         .filter(Boolean);
       if (!cards.length) return;
@@ -646,7 +827,13 @@
       main.append(notice('Keep logging', `Patterns need a few weeks of entries; you have ${c.tracked.size} ${plural('day', c.tracked.size)} so far. A daily check-in helps most, because it tells the log what a normal day looks like.`));
 
     // Patterns found
-    if (!c.disc) c.disc = AN.discover(c);
+    if (!c.disc) {
+      c.disc = AN.discover(c);
+      // Patterns about what the chosen focuses track come first (keeping their order otherwise)
+      const mine = new Set(L.focusSeries());
+      const rel = (f) => (mine.has(f.a) || mine.has(f.b) ? 1 : 0);
+      c.disc.findings = c.disc.findings.map((f, i) => [f, i]).sort((x, y) => rel(y[0]) - rel(x[0]) || x[1] - y[1]).map((x) => x[0]);
+    }
     const disc = c.disc;
     const found = card(
       'Patterns found',
@@ -811,7 +998,14 @@
         h('div', { class: 'panel-head' }, h('h2', { id: 'logDlgTitle', text: 'Health Log settings' }), h('button', { type: 'button', class: 'btn ghost', text: 'Close', onclick: () => d.close() })),
         cloudOn() ? h('p', { class: 'log-group-label', text: 'Account' }) : null,
         cloudOn() ? h('div', { class: 'settings-list' }, L.account.settingsItems(() => d.close(), item)) : null,
-        cloudOn() ? h('p', { class: 'log-group-label', text: 'Entries' }) : null,
+        h('p', { class: 'log-group-label', text: 'Your log' }),
+        h(
+          'div',
+          { class: 'settings-list' },
+          item('What you keep track of', L.chosen().length ? L.chosen().map((f) => f.label).join(', ') : 'Everything. Choose a focus for shortcuts and a shorter check-in.', () => (d.close(), L.setupAgain())),
+          item(L.prefs().simple ? 'Show all tabs' : 'Simple view', L.prefs().simple ? 'Put History, Things I track and Timeline on the tab bar.' : 'Keep just Today, Trends and Insights, with the rest under More.', () => (d.close(), L.setPrefs({ simple: !L.prefs().simple })))
+        ),
+        h('p', { class: 'log-group-label', text: 'Entries' }),
         h(
           'div',
           { class: 'settings-list' },

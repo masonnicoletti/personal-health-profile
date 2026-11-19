@@ -125,7 +125,8 @@
     const r = recs.get(id);
     return r && !r.deleted ? r : null;
   };
-  L.all = () => [...recs.values()].filter((r) => !r.deleted);
+  // Entries only: the log's own settings (kind "prefs") are a record too, so they sync, but are not an entry
+  L.all = () => [...recs.values()].filter((r) => !r.deleted && r.kind !== 'prefs');
   L.byKind = (...kinds) => L.all().filter((r) => kinds.includes(r.kind));
   L.isEmpty = () => L.all().length === 0;
   // Names used before for a kind, most recent first (for suggestions and quick logging)

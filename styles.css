@@ -929,3 +929,47 @@ dialog.log-dialog { width: min(640px, calc(100vw - 32px)); }
   .log-card.account { padding: 20px 16px; margin-top: 0; }
   .account-choices .btn.big { flex: 1 1 100%; }
 }
+
+/* Health Log focuses and shortcuts */
+.focus-list { display: grid; grid-template-columns: 1fr 1fr; }
+.focus-opt { position: relative; padding-right: 44px; }
+.focus-opt::after {
+  content: '';
+  position: absolute;
+  top: 16px;
+  right: 14px;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 2px solid var(--border-strong);
+  background: var(--surface);
+}
+.focus-opt[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.focus-opt[aria-pressed="true"]::after { background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 16px no-repeat; border-color: var(--accent); }
+.shortcuts { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.shortcut {
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  min-height: 76px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+}
+.shortcut:hover { border-color: var(--accent); background: var(--accent-soft); }
+.shortcut:focus-visible { outline: none; box-shadow: var(--focus); }
+.shortcut b { font-size: 1rem; }
+.shortcut span { font-size: 0.83rem; color: var(--sub); }
+.shortcut.done { border-color: #bfdeee; background: var(--accent-soft); }
+.shortcut.other { border-style: dashed; }
+@media (max-width: 640px) {
+  .focus-list { grid-template-columns: 1fr; }
+  .shortcuts { grid-template-columns: 1fr 1fr; }
+  .shortcut { min-height: 70px; padding: 12px; }
+}

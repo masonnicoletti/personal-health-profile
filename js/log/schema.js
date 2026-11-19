@@ -195,7 +195,8 @@
         notes,
       ],
       title: (r) => itemName(r.item) || 'Tracker',
-      sub: (r) => [PHP.isFilled(r.value) ? r.value + (trackerUnit(r.item) ? ' ' + trackerUnit(r.item) : '') : '', L.fmtWhen(r.at)].filter(Boolean).join(' · '),
+      // "1 cup", "2 cups"
+      sub: (r) => [PHP.isFilled(r.value) ? r.value + (trackerUnit(r.item) ? ' ' + (r.value === '1' ? trackerUnit(r.item).replace(/s$/, '') : trackerUnit(r.item)) : '') : '', L.fmtWhen(r.at)].filter(Boolean).join(' · '),
     },
     {
       id: 'appointment',

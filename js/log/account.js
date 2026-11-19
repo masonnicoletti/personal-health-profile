@@ -104,9 +104,12 @@
       }
     }
     L.readOnly = ent.status !== 'active';
+    // Fetch the account's entries (and its set-up choices) before the first screen, briefly, so a new device
+    // doesn't ask to be set up again; slow or offline, it opens anyway and catches up
+    const first = L.sync.start(dk, s.userId);
+    await Promise.race([first, new Promise((r) => setTimeout(r, 4000))]);
     locked(false);
     ready();
-    L.sync.start(dk, s.userId);
   }
 
   /* ---------- Screens ---------- */
