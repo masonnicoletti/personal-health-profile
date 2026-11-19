@@ -55,34 +55,44 @@ const clickText = (p, sel, text) =>
   ok(focusOpts.join() === 'Heart and blood pressure,Diabetes and blood sugar,Pain, migraines and arthritis,Mood, sleep and mental health', 'four focuses: ' + focusOpts.join(' | '));
   await clickText(page, '.focus-opt b', 'Pain, migraines and arthritis');
   await wait(100);
-  const offered = await page.$$eval('#logMain .checklist label', (l) => l.map((x) => x.textContent));
-  ok(offered.join() === 'Alcohol,Caffeine (cups),Skipped meal,Screen time (hours)', 'it offers the usual triggers as trackers: ' + offered.join(', '));
-  await page.evaluate(() => [...document.querySelectorAll('#logMain .checklist label')].find((l) => l.textContent.startsWith('Screen time')).click());
-  await page.screenshot({ path: OUT + '/log-0b-setup.png' });
+  const suggested = await page.$$eval('#logMain .checklist:not(details .checklist) label', (l) => l.map((x) => x.textContent));
+  ok(suggested.join() === 'Headache,Migraine,Joint pain,Back pain,Stiffness,Nausea', 'it suggests symptoms that fit the focus: ' + suggested.join(', '));
+  await page.evaluate(() => [...document.querySelectorAll('#logMain label')].find((l) => l.textContent === 'Nausea').click());
+  await page.evaluate(() => (document.querySelector('.more-symptoms').open = true));
+  await page.evaluate(() => [...document.querySelectorAll('.more-symptoms label')].find((l) => l.textContent === 'Dizziness').click());
+  await page.type('#symOwn', 'Jaw pain');
+  await clickText(page, '#logMain button', 'Add');
+  await wait(100);
+  ok(!(await page.evaluate(() => document.body.innerText.includes('Alcohol') || document.body.innerText.includes('Caffeine'))), 'no lifestyle trackers are offered');
+  await page.screenshot({ path: OUT + '/log-0b-setup.png', fullPage: true });
   await clickText(page, '#logMain button', 'Done');
   await page.waitForSelector('#logView:not([hidden]) .log-tab');
   await wait(200);
   const tabs = await page.$$eval('.log-tab', (b) => b.map((x) => x.textContent));
   ok(tabs.join() === 'Today,Trends,Insights,More', 'the simple view has three tabs and More: ' + tabs.join(', '));
-  ok((await page.evaluate(() => PHP.log.byKind('tracker').map((t) => t.name).join())) === 'Alcohol,Caffeine,Skipped meal', 'the ticked trackers are created, the unticked one is not');
+  ok((await page.evaluate(() => PHP.log.prefs().symptoms.join())) === 'Headache,Migraine,Dizziness,Joint pain,Back pain,Stiffness,Jaw pain' && (await page.evaluate(() => PHP.log.byKind('tracker').length)) === 0, 'the chosen symptoms are saved, and no trackers are made');
   const sc = await page.$$eval('#logMain .shortcut b', (b) => b.map((x) => x.textContent));
-  ok(sc.join() === 'Headache,Migraine,Joint pain,Back pain,Alcohol,+1 Caffeine,Skipped meal,+ Something else', 'Today has shortcuts for the focus: ' + sc.join(', '));
+  ok(sc.join() === 'Headache,Migraine,Dizziness,Joint pain,Back pain,Stiffness,Jaw pain,+ Something else', 'Today has a button per symptom: ' + sc.join(', '));
   ok(await page.evaluate(() => [...document.querySelectorAll('#logMain .chip')].some((c) => c.textContent === 'Daily check-in')), 'and a reminder that the check-in isn’t done yet');
   const qs = await page.$$eval('#logCheckin .f:not([hidden]) > .lbl, #logCheckin .f:not([hidden]) > label', (l) => l.map((x) => x.textContent));
   ok(qs.join() === 'Mood,Stress,Pain,Hours slept last night,Sleep quality,Notes', 'the check-in asks only what the focus needs: ' + qs.join(', '));
-  // One tap logs a tracker
-  await clickText(page, '#logMain .shortcut b', '+1 Caffeine');
+  // Two taps: the symptom, then how bad
+  await clickText(page, '#logMain .shortcut b', 'Headache');
+  await wait(100);
+  ok((await page.$eval('.log-dialog .quick-q', (e) => e.textContent)) === 'How bad is it right now?', 'a symptom button asks how bad it is');
+  await page.screenshot({ path: OUT + '/log-1b-quick.png' });
+  await page.evaluate(() => [...document.querySelectorAll('.log-dialog .rate')].find((b) => b.textContent === '6').click());
   await wait(300);
-  await clickText(page, '#logMain .shortcut b', '+1 Caffeine');
-  await wait(300);
-  await clickText(page, '#logMain .shortcut b', 'Alcohol');
-  await wait(300);
-  const tr = await page.evaluate(() => PHP.log.byKind('track').map((r) => PHP.log.get(r.item).name + ':' + r.value).sort().join());
-  ok(tr === 'Alcohol:Yes,Caffeine:1,Caffeine:1', 'one tap logs a tracker: ' + tr);
-  ok(await page.evaluate(() => [...document.querySelectorAll('#logMain .shortcut')].some((s) => s.textContent === '+1 Caffeine2 cups today')), 'the shortcut shows today’s total');
-  await clickText(page, '#logMain .shortcut b', 'Alcohol');
-  await wait(300);
-  ok((await page.evaluate(() => PHP.log.byKind('track').length)) === 3, 'a yes/no tracker is logged once a day');
+  const q = await page.evaluate(() => PHP.log.byKind('symptom'));
+  ok(q.length === 1 && q[0].name === 'Headache' && q[0].severity === '6' && /T\d\d:\d\d$/.test(q[0].at), 'one tap on a number logs it for right now: ' + JSON.stringify(q[0]));
+  ok(await page.evaluate(() => [...document.querySelectorAll('#logMain .shortcut')].some((s) => s.textContent === 'Headache1 today, last 6/10')), 'the button shows it was logged');
+  await clickText(page, '#logMain .shortcut b', 'Jaw pain');
+  await wait(100);
+  await clickText(page, '.log-dialog button', 'Add details (time, how long, notes)');
+  await wait(100);
+  ok((await page.$eval('#logDlgTitle', (e) => e.textContent)) === 'Symptom' && (await page.$eval('.log-dialog input[type=text]', (i) => i.value)) === 'Jaw pain', 'Add details opens the full form for that symptom');
+  await page.keyboard.press('Escape');
+  await wait(100);
   await page.screenshot({ path: OUT + '/log-1-today-focus.png', fullPage: true });
   await clickText(page, '.log-tab', 'More');
   await wait(100);
@@ -99,7 +109,7 @@ const clickText = (p, sel, text) =>
   await wait(100);
   ok(await page.evaluate(() => document.querySelector('.log-dialog').open), '+ Something else opens the full list');
   const disabled = await page.$$eval('.log-dialog .setting:disabled b', (b) => b.map((x) => x.textContent));
-  ok(disabled.includes('Medication or supplement change') && !disabled.includes('Tracker entry'), 'dose changes wait until there is a medication to attach them to');
+  ok(disabled.includes('Medication or supplement change') && disabled.includes('Tracker entry'), 'dose changes and tracker entries wait until there is something to attach them to');
   await clickText(page, '.log-dialog .setting b', 'Symptom');
   await wait(100);
   await page.type('.log-dialog input[type=text]', 'Headache');
@@ -108,10 +118,10 @@ const clickText = (p, sel, text) =>
   await clickText(page, '.log-dialog button', 'Save');
   await wait(300);
   let recs = await page.evaluate(() => PHP.log.all());
-  const sym = recs.find((r) => r.kind === 'symptom');
+  const sym = recs.filter((r) => r.kind === 'symptom').sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
   ok(sym && sym.name === 'Headache' && sym.severity === '6' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(sym.at) && sym.createdAt && sym.updatedAt, 'symptom saved with a time and severity: ' + JSON.stringify(sym));
   ok(await page.evaluate(() => [...document.querySelectorAll('#logMain .log-row .t')].some((t) => t.textContent === 'Headache')), 'it shows under Logged today');
-  ok(await page.evaluate(() => [...document.querySelectorAll('#logMain .shortcut')].some((t) => t.textContent === 'Headache1 today')), 'and its shortcut counts it');
+  ok(await page.evaluate(() => [...document.querySelectorAll('#logMain .shortcut')].some((t) => t.textContent === 'Headache2 today, last 6/10')), 'and its button counts it');
 
   // Empty forms are not saved
   await clickText(page, '#logMain .shortcut.other b', '+ Something else');
@@ -162,10 +172,10 @@ const clickText = (p, sel, text) =>
   await wait(100);
   await page.click('#confirmOk');
   await wait(400);
-  ok(!(await page.evaluate(() => PHP.log.all().some((r) => r.kind === 'symptom'))), 'deleted after confirming');
+  ok((await page.evaluate(() => PHP.log.byKind('symptom').length)) === 1, 'deleted after confirming');
   await clickText(page, '.toast button', 'Undo');
   await wait(400);
-  ok(await page.evaluate(() => PHP.log.all().some((r) => r.kind === 'symptom' && r.name === 'Headache')), 'Undo brings it back');
+  ok((await page.evaluate(() => PHP.log.byKind('symptom').length)) === 2, 'Undo brings it back');
 
   // Things I track: a medication and a dose change
   await clickText(page, '.log-tab', 'Things I track');
@@ -193,7 +203,7 @@ const clickText = (p, sel, text) =>
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('#logView:not([hidden]) .log-tab');
   await wait(300);
-  ok((await page.evaluate(() => PHP.log.all().length)) === beforeReload && beforeReload === 11 && (await page.evaluate(() => PHP.log.prefs().focuses.join())) === 'pain', 'entries and the chosen focus are still there after reloading: ' + (await page.evaluate(() => PHP.log.all().length)));
+  ok((await page.evaluate(() => PHP.log.all().length)) === beforeReload && (await page.evaluate(() => PHP.log.prefs().focuses.join())) === 'pain', 'entries and the chosen focus are still there after reloading: ' + (await page.evaluate(() => PHP.log.all().length)));
   ok(!(await page.evaluate(() => JSON.stringify(localStorage)).then((s) => s.includes('Lisinopril'))), 'nothing from the log is written to the Profile');
 
   // Bring in what the Profile used to log

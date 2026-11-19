@@ -75,7 +75,9 @@
   };
 
   /* ---------- Shared choices ---------- */
-  const SYMPTOMS = ['Headache', 'Migraine', 'Dizziness', 'Fatigue', 'Nausea', 'Shortness of breath', 'Chest pain', 'Joint pain', 'Back pain', 'Stomach pain', 'Heartburn', 'Bloating', 'Diarrhea', 'Constipation', 'Cough', 'Congestion', 'Sore throat', 'Fever', 'Rash', 'Itching', 'Swelling', 'Numbness or tingling', 'Palpitations', 'Anxiety', 'Low mood', 'Trouble sleeping', 'Brain fog'];
+  // Common symptoms, offered at set-up and as suggestions when typing
+  const SYMPTOMS = ['Headache', 'Migraine', 'Dizziness', 'Fatigue', 'Nausea', 'Shortness of breath', 'Chest pain', 'Palpitations', 'Swelling in legs or ankles', 'Joint pain', 'Back pain', 'Stiffness', 'Numbness or tingling', 'Blurred vision', 'Excessive thirst', 'Frequent urination', 'Shakiness or sweating', 'Stomach pain', 'Heartburn', 'Bloating', 'Diarrhea', 'Constipation', 'Cough', 'Congestion', 'Sore throat', 'Fever', 'Rash', 'Itching', 'Anxiety', 'Panic attack', 'Low mood', 'Trouble sleeping', 'Brain fog'];
+  L.SYMPTOMS = SYMPTOMS;
   const FREQ = ['Once daily', 'Twice daily', 'Three times daily', 'At bedtime', 'Every other day', 'Once weekly', 'As needed', 'Other'];
   const DOSE_UNITS = ['mg', 'mcg', 'g', 'mL', 'units', 'IU', 'Other'];
   const STATUS = ['Active', 'Managed', 'Resolved'];

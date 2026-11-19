@@ -120,8 +120,8 @@ async function openLog(p) {
   await fill(B, 'Password', PW);
   await clickText(B, '#logMain form button', 'Sign in');
   await until(B, () => !document.getElementById('logTabs').hidden);
-  await until(B, () => PHP.log.all().length === 7);
-  ok((await count(B)) === 7, 'device B gets every entry after signing in (4 entries and 3 trackers)');
+  await until(B, () => PHP.log.all().length === 4);
+  ok((await count(B)) === 4, 'device B gets every entry after signing in');
   ok(await B.evaluate(() => PHP.log.get('x1').notes === 'behind the eyes'), 'decrypted intact');
   ok((await B.evaluate(() => PHP.log.prefs().focuses.join())) === 'heart' && (await B.$$eval('#logMain .shortcut b', (b) => b.map((x) => x.textContent))).includes('Blood pressure'), 'the focus chosen on A is used on B too, without asking again');
 
@@ -159,8 +159,8 @@ async function openLog(p) {
   ok(true, 'after a passkey sign-in on a device that was signed out, the password is asked once to unlock');
   await fill(A, 'Password', PW);
   await clickText(A, '#logMain button', 'Unlock');
-  await until(A, () => !document.getElementById('logTabs').hidden && PHP.log.all().length === 7);
-  ok((await count(A)) === 7, 'unlocked with everything back');
+  await until(A, () => !document.getElementById('logTabs').hidden && PHP.log.all().length === 4);
+  ok((await count(A)) === 4, 'unlocked with everything back');
 
   // Forgot password, opened on trusted device B: no recovery key needed, entries kept
   const NEW = 'my second password';
@@ -173,7 +173,7 @@ async function openLog(p) {
   await fill(B, 'New password again', NEW);
   await clickText(B, '#logMain button', 'Save new password');
   await until(B, () => !document.getElementById('logTabs').hidden);
-  ok((await count(B)) === 7, 'after the reset B still has every entry');
+  ok((await count(B)) === 4, 'after the reset B still has every entry');
 
   // A third device: the old password no longer works; the new one does
   const C = await device(browser, fake, 'C');
@@ -187,7 +187,7 @@ async function openLog(p) {
   ok(/don’t match/.test(await C.$eval('#logMain .log-dlg-msg', (e) => e.textContent)), 'the old password stops working after a reset');
   await fill(C, 'Password', NEW);
   await clickText(C, '#logMain form button', 'Sign in');
-  await until(C, () => !document.getElementById('logTabs').hidden && PHP.log.all().length === 7);
+  await until(C, () => !document.getElementById('logTabs').hidden && PHP.log.all().length === 4);
   ok(true, 'the new password opens the log on a new device');
 
   // Forgot password on a new device D: the recovery key is needed and works
@@ -207,7 +207,7 @@ async function openLog(p) {
   ok(/recovery key doesn’t match/.test(await D.$eval('#logMain .log-dlg-msg', (e) => e.textContent)), 'a wrong recovery key is refused');
   await fill(D, 'Recovery key', rk.toLowerCase().replace(/-/g, ' '));
   await clickText(D, '#logMain button', 'Save new password');
-  await until(D, () => !document.getElementById('logTabs').hidden && PHP.log.all().length === 7);
+  await until(D, () => !document.getElementById('logTabs').hidden && PHP.log.all().length === 4);
   ok(true, 'the recovery key opens the log on a new device and sets the new password');
   await D.screenshot({ path: OUT + '/sync-2-unlocked.png' });
 
@@ -217,7 +217,7 @@ async function openLog(p) {
   await until(D, () => !document.getElementById('logTabs').hidden);
   await wait(200);
   ok(await D.evaluate(() => PHP.log.readOnly && [...document.querySelectorAll('.notice b')].some((b) => b.textContent === 'Your Health Log is read-only')), 'a lapsed subscription is read and export only, with a notice');
-  ok((await D.evaluate(() => PHP.log.save({ kind: 'note', text: 'should not save' }))) === null && (await count(D)) === 7, 'new entries are refused');
+  ok((await D.evaluate(() => PHP.log.save({ kind: 'note', text: 'should not save' }))) === null && (await count(D)) === 4, 'new entries are refused');
   ok(await D.evaluate(() => PHP.log.report.csv(PHP.log.all()).split('\r\n').length > 3), 'export still works');
   fake.ent.set(fake.users.get(EMAIL).id, { plan: 'beta', status: 'active' });
 

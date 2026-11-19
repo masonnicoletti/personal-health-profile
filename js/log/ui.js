@@ -388,71 +388,97 @@
       );
   }
 
-  // A big button on Today. Yes/no and count trackers log with one tap; everything else opens a ready-filled entry.
+  // A big button on Today: a symptom logs in two taps (the tile, then how bad); a reading opens a ready-filled entry
   function shortcut(s, day) {
     const todays = L.all().filter((r) => L.dayOf(r) === day);
-    if (s.tracker) {
-      const t = s.tracker;
-      const mine = todays.filter((r) => r.kind === 'track' && r.item === t.id);
-      const total = t.ttype === 'Count' ? mine.reduce((n, r) => n + (parseFloat(r.value) || 0), 0) : mine.filter((r) => r.value === 'Yes').length;
-      const note = t.ttype === 'Yes or no' ? (total ? 'Yes today' : 'Tap if yes today') : t.ttype === 'Count' ? `${total} ${t.unit || ''} today`.replace('  ', ' ') : mine.length ? `${mine[mine.length - 1].value} ${t.unit || ''} today` : 'Tap to log';
-      const oneTap = t.ttype === 'Yes or no' || t.ttype === 'Count';
+    if (s.symptom) {
+      const n = todays.filter((r) => r.kind === 'symptom' && String(r.name || '').toLowerCase() === s.symptom.toLowerCase());
+      const last = n[n.length - 1];
       return h(
         'button',
-        {
-          type: 'button',
-          class: 'shortcut' + (total ? ' done' : ''),
-          onclick: async () => {
-            if (!oneTap) return openEditor({ kind: 'track', item: t.id });
-            if (t.ttype === 'Yes or no' && total) return toast(`${t.name} is already logged for today.`);
-            const saved = await L.save({ kind: 'track', item: t.id, at: nowAt(), value: t.ttype === 'Count' ? '1' : 'Yes' });
-            if (saved) toast(t.ttype === 'Count' ? `Added 1 ${String(t.unit || '').replace(/s$/, '')} of ${t.name.toLowerCase()}.` : `Logged: ${t.name}.`, () => L.undo());
-          },
-        },
-        h('b', { text: t.ttype === 'Count' ? `+1 ${t.name}` : t.name }),
-        h('span', { text: note })
+        { type: 'button', class: 'shortcut' + (n.length ? ' done' : ''), onclick: () => quickSymptom(s.symptom) },
+        h('b', { text: s.symptom }),
+        h('span', { text: n.length ? `${n.length} today${last && PHP.isFilled(last.severity) ? ', last ' + last.severity + '/10' : ''}` : 'Tap to log' })
       );
     }
     const tpl = s.tpl;
-    const n = todays.filter((r) => r.kind === tpl.kind && (tpl.name ? String(r.name || '').toLowerCase() === tpl.name.toLowerCase() : r.metric === tpl.metric && (!tpl.context || r.context === tpl.context))).length;
+    const n = todays.filter((r) => r.kind === tpl.kind && r.metric === tpl.metric && (!tpl.context || r.context === tpl.context)).length;
     return h('button', { type: 'button', class: 'shortcut' + (n ? ' done' : ''), onclick: () => openEditor({ ...tpl }) }, h('b', { text: s.label }), h('span', { text: n ? `${n} today` : 'Tap to log' }));
   }
 
+  // "How bad is it?" One tap on a number saves the symptom for right now
+  function quickSymptom(name) {
+    const d = dialog();
+    const save = async (sev) => {
+      d.close();
+      const saved = await L.save({ kind: 'symptom', name, at: nowAt(), severity: sev == null ? undefined : String(sev) });
+      if (saved) toast(`${name} logged${sev == null ? '' : `, ${sev} out of 10`}.`, () => L.undo());
+    };
+    d.replaceChildren(
+      h(
+        'div',
+        { class: 'dialog-body quick' },
+        h('div', { class: 'panel-head' }, h('h2', { id: 'logDlgTitle', text: name }), h('button', { type: 'button', class: 'btn ghost', text: 'Cancel', onclick: () => d.close() })),
+        h('p', { class: 'quick-q', text: 'How bad is it right now?' }),
+        h('div', { class: 'rating quick-rating' }, Array.from({ length: 11 }, (_, i) => h('button', { type: 'button', class: 'rate', text: String(i), 'aria-label': `${i} out of 10`, onclick: () => save(i) }))),
+        h('div', { class: 'rating-ends' }, h('span', { text: 'None' }), h('span', { text: 'Worst' })),
+        h(
+          'div',
+          { class: 'dialog-actions' },
+          h('button', { type: 'button', class: 'link', text: 'Add details (time, how long, notes)', onclick: () => (d.close(), openEditor({ kind: 'symptom', name })) }),
+          h('span', { class: 'spacer' }),
+          btn('ghost', 'Log without a number', () => save(null))
+        )
+      )
+    );
+    d.showModal();
+  }
+  L.quickSymptom = quickSymptom;
+
   /* ---------- Set-up: what would you like to keep track of? ---------- */
   function setup(main, again) {
-    const picked = new Set(L.prefs().focuses);
-    let skipTrackers = new Set();
-    const trackersBox = h('div');
-    const drawTrackers = () => {
-      const offer = [];
-      const names = new Set();
-      L.FOCUSES.filter((f) => picked.has(f.id)).forEach((f) =>
-        f.trackers.forEach((t) => {
-          if (names.has(t.name) || L.trackerNamed(t.name)) return;
-          names.add(t.name);
-          offer.push(t);
-        })
+    const prefs = L.prefs();
+    const picked = new Set(prefs.focuses);
+    // Symptoms: what the focuses suggest, plus the person's own choices either way
+    const was = new Set(prefs.symptoms);
+    const on = new Set(again ? prefs.symptoms.filter((n) => !L.suggestedSymptoms([...picked]).includes(n)) : []);
+    const off = new Set(again ? L.suggestedSymptoms([...picked]).filter((n) => !was.has(n)) : []);
+    const extra = prefs.symptoms.filter((n) => !L.SYMPTOMS.includes(n));
+    const isOn = (n) => on.has(n) || (L.suggestedSymptoms([...picked]).includes(n) && !off.has(n));
+    const symBox = h('div');
+    const drawSymptoms = () => {
+      const sugg = L.suggestedSymptoms([...picked]);
+      const rest = L.SYMPTOMS.concat(extra).filter((n) => !sugg.includes(n));
+      const box = (n) => {
+        const id = 'sym-' + n.replace(/\W/g, '');
+        const cb = h('input', { type: 'checkbox', id });
+        cb.checked = isOn(n);
+        cb.addEventListener('change', () => {
+          on.delete(n);
+          off.delete(n);
+          if (cb.checked && !sugg.includes(n)) on.add(n);
+          if (!cb.checked && sugg.includes(n)) off.add(n);
+        });
+        return h('label', { class: 'check', for: id }, cb, n);
+      };
+      const own = h('input', { type: 'text', id: 'symOwn', placeholder: 'Another symptom', 'aria-label': 'Another symptom' });
+      const addOwn = () => {
+        const n = own.value.trim();
+        if (!n) return;
+        const known = L.SYMPTOMS.concat(extra).find((x) => x.toLowerCase() === n.toLowerCase());
+        if (!known) extra.push(n);
+        on.add(known || n);
+        off.delete(known || n);
+        drawSymptoms();
+      };
+      own.addEventListener('keydown', (e) => e.key === 'Enter' && (e.preventDefault(), addOwn()));
+      symBox.replaceChildren(
+        h('p', { class: 'log-group-label', text: 'Symptoms to track' }),
+        h('p', { class: 'sub', text: sugg.length ? 'Each one you tick gets its own button on Today: tap it, then tap how bad it is. These fit what you chose; add any others below.' : 'Each one you tick gets its own button on Today: tap it, then tap how bad it is.' }),
+        sugg.length ? h('div', { class: 'checklist' }, sugg.map(box)) : null,
+        h('details', { class: 'more-symptoms', open: !sugg.length || rest.some(isOn) }, h('summary', { text: sugg.length ? 'More symptoms' : 'Symptoms' }), h('div', { class: 'checklist' }, rest.map(box))),
+        h('div', { class: 'own-symptom' }, own, btn('ghost', 'Add', addOwn))
       );
-      trackersBox.replaceChildren(
-        ...(offer.length
-          ? [
-              h('p', { class: 'log-group-label', text: 'Also track' }),
-              h('p', { class: 'sub', text: 'Things that often affect these. Insights checks them for you. Untick any you don’t want.' }),
-              h(
-                'div',
-                { class: 'checklist' },
-                offer.map((t) => {
-                  const id = 'st-' + t.name.replace(/\W/g, '');
-                  const cb = h('input', { type: 'checkbox', id });
-                  cb.checked = !skipTrackers.has(t.name);
-                  cb.addEventListener('change', () => (cb.checked ? skipTrackers.delete(t.name) : skipTrackers.add(t.name)));
-                  return h('label', { class: 'check', for: id }, cb, t.name + (t.unit ? ` (${t.unit})` : ''));
-                })
-              ),
-            ]
-          : [])
-      );
-      trackersBox.offer = offer;
     };
     const opts = L.FOCUSES.map((f) =>
       h(
@@ -464,26 +490,26 @@
           onclick: (e) => {
             picked.has(f.id) ? picked.delete(f.id) : picked.add(f.id);
             e.currentTarget.setAttribute('aria-pressed', String(picked.has(f.id)));
-            drawTrackers();
+            drawSymptoms();
           },
         },
         h('b', { text: f.label }),
         h('span', { text: f.blurb })
       )
     );
-    drawTrackers();
-    const done = async (focuses) => {
-      const want = focuses.length ? (trackersBox.offer || []).filter((t) => !skipTrackers.has(t.name)) : [];
-      quiet = true; // no redraws until it's all saved
+    drawSymptoms();
+    const done = async (skip) => {
+      const focuses = skip ? [] : [...picked];
+      const symptoms = skip ? [] : L.SYMPTOMS.concat(extra).filter(isOn);
+      quiet = true; // no redraw until it's saved
       try {
-        for (const t of want) await L.save({ kind: 'tracker', ...t }, { undoable: false });
-        await L.setPrefs({ focuses, setupDone: true });
+        await L.setPrefs({ focuses, symptoms, setupDone: true });
       } finally {
         quiet = false;
       }
+      tab = 'today';
       ctxCache = null;
       render();
-      tab = 'today';
       if (again) toast('Your Health Log is set up for what you track.');
     };
     main.append(
@@ -491,13 +517,13 @@
         again ? 'What you keep track of' : 'What would you like to keep track of?',
         h('p', { class: 'sub', text: 'Choose one or more. This puts shortcuts on Today and keeps the daily check-in short. You can change it any time in Settings.' }),
         h('div', { class: 'settings-list focus-list' }, opts),
-        trackersBox,
+        symBox,
         h(
           'div',
           { class: 'dialog-actions' },
-          btn('primary', 'Done', () => done([...picked])),
+          btn('primary', 'Done', () => done(false)),
           h('span', { class: 'spacer' }),
-          again ? btn('ghost', 'Cancel', () => render()) : h('button', { type: 'button', class: 'link', text: 'Skip: show me everything', onclick: () => done([]) })
+          again ? btn('ghost', 'Cancel', () => render()) : h('button', { type: 'button', class: 'link', text: 'Skip: show me everything', onclick: () => done(true) })
         )
       )
     );
@@ -1002,7 +1028,7 @@
         h(
           'div',
           { class: 'settings-list' },
-          item('What you keep track of', L.chosen().length ? L.chosen().map((f) => f.label).join(', ') : 'Everything. Choose a focus for shortcuts and a shorter check-in.', () => (d.close(), L.setupAgain())),
+          item('What you keep track of', L.chosen().length || L.prefs().symptoms.length ? L.chosen().map((f) => f.label).concat(L.prefs().symptoms).join(', ') : 'Everything. Choose a focus and symptoms for shortcuts and a shorter check-in.', () => (d.close(), L.setupAgain())),
           item(L.prefs().simple ? 'Show all tabs' : 'Simple view', L.prefs().simple ? 'Put History, Things I track and Timeline on the tab bar.' : 'Keep just Today, Trends and Insights, with the rest under More.', () => (d.close(), L.setPrefs({ simple: !L.prefs().simple })))
         ),
         h('p', { class: 'log-group-label', text: 'Entries' }),
