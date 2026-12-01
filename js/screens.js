@@ -115,7 +115,6 @@
       const signedIn = accounts && hasLogAccount();
       $('#homeLogBtn').textContent = accounts && !signedIn ? 'Create an account' : 'Open Health Log';
       $('#homeLogSignIn').hidden = !accounts || signedIn;
-      $('#homeLogNote').textContent = accounts ? 'Free during the beta. Encrypted on your device, then synced.' : 'Preview. Saved only on this device.';
     }
     renderNotices();
   }

@@ -662,21 +662,19 @@ dialog.preview { width: min(900px, calc(100vw - 32px)); max-height: calc(100vh -
   border-radius: var(--radius);
   padding: 36px 28px 26px;
   text-align: center;
-  /* The same five rows in both cards (title, description, button, links, note), lined up across them */
+  /* The same four rows in both cards (title, description, button, links), lined up across them */
   display: grid;
   grid-template-rows: subgrid;
-  grid-row: span 5;
+  grid-row: span 4;
   row-gap: 14px;
   align-content: start;
   box-shadow: var(--raise);
 }
 .home-card h2 { font-size: 1.45rem; letter-spacing: -0.02em; }
-.home-card > p:not(.home-note) { color: var(--sub); }
+.home-card > p { color: var(--sub); }
 .home-card .home-secondary:empty { display: flex; }
-.home-note { align-self: end; }
 .home-card .btn.big { margin-top: 4px; width: 100%; padding: 0 20px; }
 .home-card .home-secondary .btn { flex: 1 1 auto; }
-.home-note { color: var(--sub); font-size: 0.83rem; }
 @media (max-width: 720px) {
   .home-cards { grid-template-columns: 1fr; }
 }
@@ -1142,7 +1140,6 @@ button.set-row:focus-visible { outline: none; box-shadow: inset var(--focus); }
 .checkin-step { min-height: 150px; }
 .checkin-nav { display: flex; justify-content: space-between; gap: 12px; }
 .checkin-nav .btn { min-width: 110px; }
-@keyframes reveal-in { from { transform: translateX(24px); opacity: 0; } }
 .checkin-step .slider-f, .checkin-step .slider-box, .checkin-step .slider-ends { max-width: 560px; }
 .slider-f input[type="range"], .slider-f input[type="range"]:focus { border: 0; padding: 0; box-shadow: none; background: transparent; }
 .checkin.open .checkin-progress, .checkin.open .checkin-nav { max-width: 560px; }
@@ -1191,9 +1188,6 @@ h1, h2, h3 { text-transform: capitalize; }
 .reading-row:hover { background: var(--bg); }
 .reading-row:focus-visible { outline: none; box-shadow: var(--focus); border-radius: var(--radius-sm); }
 .reading-row span { color: var(--accent); font-weight: 600; }
-@media (prefers-reduced-motion: no-preference) {
-  .reveal.open .reading-list { animation: reveal-in 0.25s ease-out; }
-}
 
 /* Health Log: Activity's exercise list (minutes and workout side by side) */
 .ex-list { display: flex; flex-direction: column; gap: 16px; align-items: flex-start; }
