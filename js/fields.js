@@ -106,6 +106,7 @@
       di.value = String(obj[f.k] || '').split('T')[0];
       di.addEventListener('change', () => set(di.value));
       wrap.append(h('label', { for: id, text: f.label }), h('div', { class: 'datetime' }, di));
+      wrap.setVal = (v) => (di.value = String(v || '').split('T')[0]);
       return wrap;
     }
     // A slider that snaps to steps (min..max, default 0 to 10), with a large readout. It starts unanswered

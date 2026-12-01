@@ -737,7 +737,7 @@ dialog.popup { width: min(460px, calc(100vw - 32px)); }
 /* ---------- Health Log ---------- */
 
 .log-tabs {
-  max-width: 1000px;
+  max-width: 1180px;
   margin: 0 auto;
   padding: 2px 24px 12px;
   display: flex;
@@ -763,7 +763,7 @@ dialog.popup { width: min(460px, calc(100vw - 32px)); }
 .log-tab[aria-selected="true"] { color: var(--bar); background: var(--on-bar); }
 .log-tab:focus-visible { outline: none; box-shadow: inset 0 0 0 2px rgba(243, 245, 248, 0.6); border-radius: 999px; }
 
-.log-main { max-width: 1000px; margin: 0 auto; padding: 28px 24px 80px; display: flex; flex-direction: column; gap: 18px; }
+.log-main { max-width: 1180px; margin: 0 auto; padding: 28px 24px 80px; display: flex; flex-direction: column; gap: 18px; }
 .log-card { padding: 24px; display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .log-card h2 { font-size: 1.11rem; }
 .log-card h3 { font-size: 1rem; }
@@ -1145,7 +1145,6 @@ button.set-row:focus-visible { outline: none; box-shadow: inset var(--focus); }
 .checkin.open .checkin-progress, .checkin.open .checkin-nav { max-width: 560px; }
 
 /* Health Log: the Log tab's sidebar (like the Profile's), a horizontal row of pages on smaller screens */
-.log-main.with-nav { max-width: 1180px; }
 .log-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 32px; align-items: start; }
 .log-page { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
 .log-side { position: sticky; top: 140px; background: var(--surface); border-radius: var(--radius); box-shadow: var(--raise); padding: 10px; }

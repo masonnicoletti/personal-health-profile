@@ -351,6 +351,55 @@ const clickText = (p, sel, text) =>
   await wait(100);
   await page.evaluate(() => delete PHP.getState().data.providers);
 
+  // Conditions and medications: the Profile's are offered, and picking one fills in what it knows
+  await page.evaluate(() => {
+    const d = PHP.getState().data;
+    d.conditions = { values: {}, lists: { main: [{ id: 'c1', name: 'Asthma', diagnosed: '2015-04-02' }, { id: 'c2', name: 'Anemia', current: false, diagnosed: '2019--', resolved: '2020-06-01' }] } };
+    d.meds = { values: {}, lists: { main: [{ id: 'm1', name: 'Albuterol', strength: '90', unit: 'mcg', freq: 'As needed', prnFor: 'wheezing', prescriber: 'Dr. Ana Lin', start: '2015-04-02' }] } };
+  });
+  const linkedSel = () =>
+    page.evaluate(() => {
+      const sel = [...document.querySelectorAll('.log-dialog .f:not([hidden]) select')][0];
+      return [...sel.options].map((o) => o.value);
+    });
+  const choose = (v) =>
+    page.evaluate((v) => {
+      const sel = [...document.querySelectorAll('.log-dialog .f:not([hidden]) select')][0];
+      sel.value = v;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }, v);
+  const valOf = (label) => page.evaluate((label) => { const l = [...document.querySelectorAll('.log-dialog .f:not([hidden]) label')].find((x) => x.textContent === label); return l && document.getElementById(l.htmlFor).value; }, label);
+  await clickText(page, '#logMain .log-side .nav-link span', 'Conditions');
+  await wait(100);
+  await clickText(page, '#logMain .log-page button', '+ Condition');
+  await wait(100);
+  ok((await linkedSel()).join() === ',Asthma,Anemia,Other', 'a new condition offers the Profile’s conditions, current first');
+  await choose('Anemia');
+  await wait(50);
+  ok((await valOf('Status')) === 'Resolved' && (await valOf('Resolved')) === '2020-06-01' && (await valOf('Diagnosed')) === '', 'picking one fills in its status and dates (a partial date is left out)');
+  await choose('Other');
+  await wait(50);
+  await page.type('.log-dialog .f:not([hidden]) input[type=text]', 'Migraine');
+  await clickText(page, '.log-dialog button', 'Save');
+  await wait(300);
+  ok(await page.evaluate(() => PHP.log.byKind('condition').some((r) => r.name === 'Migraine' && !r.nameOther)), 'a condition typed under Other is saved by its name');
+  await page.evaluate(() => PHP.log.openEditor({ kind: 'med' }));
+  await wait(100);
+  ok((await linkedSel()).join() === ',Albuterol,Other', 'a new medication offers the Profile’s medications');
+  await choose('Albuterol');
+  await wait(50);
+  ok((await valOf('Strength')) === '90' && (await valOf('Unit')) === 'mcg' && (await valOf('How often')) === 'As needed' && (await valOf('What it is for')) === 'wheezing' && (await valOf('Prescribed by')) === 'Dr. Ana Lin' && (await valOf('Started')) === '2015-04-02', 'picking one fills in its dose, how often, purpose, prescriber and start');
+  await clickText(page, '.log-dialog button', 'Save');
+  await wait(300);
+  ok(await page.evaluate(() => PHP.log.byKind('med').some((r) => r.name === 'Albuterol' && r.strength === '90' && r.by === 'Dr. Ana Lin')), 'saved with those details');
+  ok(await page.evaluate(() => !PHP.getState().data.meds.lists.main[0].id.startsWith('x') && PHP.getState().data.meds.lists.main.length === 1), 'the Profile is left as it was');
+  await page.evaluate(() => {
+    delete PHP.getState().data.conditions;
+    delete PHP.getState().data.meds;
+  });
+  await page.evaluate(() => PHP.log.remove(PHP.log.all().filter((r) => r.name === 'Albuterol' || r.name === 'Migraine').map((r) => r.id)));
+  await wait(200);
+
   await clickText(page, '#logMain .log-side .nav-link span', 'Conditions');
   await wait(100);
   ok((await page.$$eval('#logMain .log-page > .card h2', (h) => h.map((x) => x.textContent))).join() === 'Conditions,Diagnoses,Illnesses,Symptoms', 'Conditions lists diagnoses, illnesses and symptoms');

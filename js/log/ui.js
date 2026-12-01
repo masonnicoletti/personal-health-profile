@@ -210,6 +210,11 @@
     const name = L.kindLabel(obj);
     const title = isNew ? name : 'Edit ' + name.charAt(0).toLowerCase() + name.slice(1);
     const save = async () => {
+      // A name typed under Other (conditions and medications from the Profile) is kept as the name
+      K.fields.filter((f) => f.linked && obj[f.k] === 'Other').forEach((f) => {
+        obj[f.k] = String(obj[f.k + 'Other'] || '').trim();
+        delete obj[f.k + 'Other'];
+      });
       const filled = K.fields.some((f) => f.k !== 'at' && f.k !== 'item' && f.k !== 'metric' && PHP.fieldFilled(f, obj));
       if (!filled || (K.track && !PHP.isFilled(obj.name))) {
         d.querySelector('.log-dlg-msg').textContent = K.track ? 'Add a name first.' : 'Fill in at least one box first.';

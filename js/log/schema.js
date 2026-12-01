@@ -131,6 +131,57 @@
       .forEach((r) => add(PHP.ov(r, 'provider'), r.place));
     return [...out.values()];
   };
+  // The Profile's conditions (Medical History) and medications, current first. Read only, as suggestions.
+  const PROFILE_SECTION = { condition: 'conditions', med: 'meds', supplement: 'meds' };
+  L.profileItems = (kind) => {
+    const st = PHP.getState && PHP.getState();
+    const d = st && st.data && st.data[PROFILE_SECTION[kind]];
+    const list = ((d && d.lists && d.lists.main) || []).filter((e) => PHP.isFilled(e.name));
+    return list.slice().sort((a, b) => Number(PHP.isCurrent(b)) - Number(PHP.isCurrent(a)));
+  };
+  const nameOpts = (kind) => (v) => {
+    const names = [...new Set(L.profileItems(kind).map((e) => String(e.name).trim()))];
+    if (PHP.isFilled(v.name) && v.name !== 'Other' && !names.includes(v.name)) names.push(v.name);
+    return names.concat('Other');
+  };
+  // A name box that is a dropdown of the Profile's entries (Other to type one), or a text box when it has none
+  const linkedName = (kind, label, opts) => [
+    { k: 'name', label, type: 'text', w: 'full', showIf: () => !L.profileItems(kind).length, ...opts },
+    { k: 'name', label, type: 'select', w: 'full', linked: true, opts: nameOpts(kind), showIf: () => L.profileItems(kind).length > 0 },
+  ];
+  L.linkedName = linkedName;
+  const fullDay = (d) => (/^\d{4}-\d{2}-\d{2}$/.test(String(d || '')) ? d : '');
+  const pick = (list, v) => (!PHP.isFilled(v) ? {} : list.includes(v) ? { v } : { v: 'Other', other: v });
+  // Picking one fills in what the Profile knows, leaving anything already typed
+  L.profileFill = (kind) => (e, k) => {
+    if (k !== 'name') return null;
+    const p = L.profileItems(kind).find((x) => String(x.name).trim() === PHP.ov(e, 'name'));
+    if (!p) return null;
+    const out = {};
+    const put = (key, v) => PHP.isFilled(v) && !PHP.isFilled(e[key]) && (out[key] = v);
+    const current = PHP.isCurrent(p);
+    if (kind === 'condition') {
+      put('status', current ? 'Active' : 'Resolved');
+      put('at', fullDay(p.diagnosed));
+      if (!current) put('end', fullDay(p.resolved));
+    } else {
+      put('strength', p.strength);
+      const u = pick(DOSE_UNITS, p.unit);
+      put('unit', u.v);
+      put('unitOther', u.other);
+      const f = pick(FREQ, p.freq === 'Other' ? p.freqOther : p.freq);
+      put('freq', f.v);
+      put('freqOther', f.other);
+      put('purpose', p.prnFor);
+      if (kind === 'med') put('by', p.prescriber);
+      put('at', fullDay(p.start));
+      if (!current) {
+        put('end', fullDay(p.end));
+        if (kind === 'med') put('reason', p.reason);
+      }
+    }
+    return out;
+  };
   L.findProvider = (name) => L.knownProviders().find((p) => p.name.toLowerCase() === String(name || '').trim().toLowerCase());
   L.providerOpts = (v) => {
     const names = L.knownProviders().map((p) => p.name);
@@ -346,13 +397,14 @@
       track: true,
       blurb: 'Diabetes, high blood pressure, arthritis',
       fields: [
-        { k: 'name', label: 'Condition', type: 'text', w: 'full', suggest: names('condition') },
+        ...linkedName('condition', 'Condition', { suggest: names('condition') }),
         { k: 'status', label: 'Status', type: 'select', opts: STATUS, w: 'half' },
         { k: 'at', label: 'Diagnosed', type: 'day', w: 'half' },
         { k: 'end', label: 'Resolved', type: 'day', w: 'half', showIf: (v) => v.status === 'Resolved' },
         { k: 'by', label: 'Diagnosed by', type: 'text', w: 'half' },
         notes,
       ],
+      autofill: L.profileFill('condition'),
       title: (r) => r.name || 'Condition',
       sub: (r) => [r.status, r.at && 'since ' + PHP.fmtDate(r.at)].filter(Boolean).join(' · '),
       current: (r) => r.status !== 'Resolved',
@@ -363,7 +415,7 @@
       track: true,
       blurb: 'Prescriptions and over-the-counter medicines',
       fields: [
-        { k: 'name', label: 'Medication', type: 'text', w: 'full', suggest: names('med') },
+        ...linkedName('med', 'Medication', { suggest: names('med') }),
         ...doseFields,
         { k: 'purpose', label: 'What it is for', type: 'text', w: 'half' },
         { k: 'by', label: 'Prescribed by', type: 'text', w: 'half' },
@@ -372,6 +424,7 @@
         { k: 'reason', label: 'Why you stopped', type: 'text', w: 'full', showIf: (v) => PHP.isFilled(v.end) },
         notes,
       ],
+      autofill: L.profileFill('med'),
       title: (r) => r.name || 'Medication',
       sub: (r) => [L.doseText(L.currentDose(r)), range(r.at, r.end)].filter(Boolean).join(' · '),
       current: (r) => !PHP.isFilled(r.end) || r.end > PHP.todayISO(),
@@ -382,13 +435,14 @@
       track: true,
       blurb: 'Vitamins, minerals, herbs',
       fields: [
-        { k: 'name', label: 'Supplement', type: 'text', w: 'full', suggest: names('supplement') },
+        ...linkedName('supplement', 'Supplement', { suggest: names('supplement') }),
         ...doseFields,
         { k: 'purpose', label: 'What it is for', type: 'text', w: 'full' },
         { k: 'at', label: 'Started', type: 'day', w: 'half' },
         { k: 'end', label: 'Stopped', type: 'day', w: 'half' },
         notes,
       ],
+      autofill: L.profileFill('supplement'),
       title: (r) => r.name || 'Supplement',
       sub: (r) => [L.doseText(L.currentDose(r)), range(r.at, r.end)].filter(Boolean).join(' · '),
       current: (r) => !PHP.isFilled(r.end) || r.end > PHP.todayISO(),

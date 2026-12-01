@@ -48,7 +48,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     return ts.map((t) => ({ w: Math.round(t.getBoundingClientRect().width), gw, order: [...t.children].map((c) => c.className || c.tagName) }));
   });
   ok(rows.every((r) => r.w === r.gw) && rows.every((r) => r.order.join() === 'state,B,blurb'), 'each additional section is a full-width row: Add, title, description');
-  ok((await page.$eval('#formView .brand', (b) => !!b.querySelector('img.brand-icon') && b.textContent.trim() === 'Personal Health Profile')) && !(await page.$('#formView .btn#homeBtn')), 'form bar shows the icon beside the title, no Home button');
+  ok((await page.$eval('#formView .brand', (b) => !!b.querySelector('img.brand-icon') && b.textContent.trim() === 'Health Profile')) && !(await page.$('#formView .btn#homeBtn')), 'form bar shows the icon beside the title, no Home button');
   ok(!(await page.evaluate(() => document.body.innerText.includes('Download PDF'))), 'no "Download PDF" wording left');
   ok((await page.$eval('.add-opt.added', (t) => t.innerText)).includes('Added'), 'an added section is marked Added');
   const navLast = await page.$$eval('#nav .nav-link', (ls) => ls[ls.length - 1].textContent);
