@@ -34,8 +34,9 @@
     // No longer offered for new entries; kept so earlier entries still show, chart and edit
     { k: 'waist', label: 'Waist', group: 'measure', units: ['in', 'cm'], toBase: { cm: (v) => v / 2.54 }, retired: true },
 
-    { k: 'steps', label: 'Steps', group: 'activity', units: ['steps'], decimals: 0 },
-    { k: 'exercise', label: 'Exercise', group: 'activity', units: ['min'], decimals: 0 },
+    { k: 'steps', label: 'Steps', group: 'activity', units: ['steps'], decimals: 0, meter: { max: 30000, step: 500, tickEvery: 10000 } },
+    // Minutes add up over a day (several workouts); the kind of workout is the reading's `workout`
+    { k: 'exercise', label: 'Exercise', group: 'activity', units: ['min'], decimals: 0, sum: true, meter: { max: 180, step: 5, tickEvery: 60 } },
 
     { k: 'a1c', label: 'A1c', group: 'lab', units: ['%'], range: [4, 5.6] },
     { k: 'chol', label: 'Total cholesterol', group: 'lab', units: ['mg/dL'], range: [null, 199] },
@@ -86,6 +87,7 @@
   const FREQ = ['Once daily', 'Twice daily', 'Three times daily', 'At bedtime', 'Every other day', 'Once weekly', 'As needed', 'Other'];
   const DOSE_UNITS = ['mg', 'mcg', 'g', 'mL', 'units', 'IU', 'Other'];
   const STATUS = ['Active', 'Managed', 'Resolved'];
+  L.WORKOUTS = ['Walking', 'Running', 'Cycling', 'Swimming', 'Strength training', 'Yoga', 'Pilates', 'Stretching', 'Hiking', 'Dancing', 'Sports', 'Other'];
   const OUTCOMES = ['New prescription', 'Medication change', 'New diagnosis', 'Tests ordered', 'Referral', 'Follow-up visit'];
 
   const names = (kind) => () => L.recent ? L.recent(kind) : [];
@@ -110,6 +112,31 @@
     return (r && r.name) || '';
   };
   L.itemName = itemName;
+
+  // Providers to offer on an appointment: the Profile's Providers (current first, with their office and
+  // address as the location), then anyone from earlier appointments. Read only; nothing is copied into the Profile.
+  const addr = (p) => [p.office, [p.street, p.unit].filter(Boolean).join(' '), [p.city, PHP.ov(p, 'state')].filter(Boolean).join(', '), p.zip].filter((x) => PHP.isFilled(x)).join(', ').replace(/, (\d{5})/, ' $1');
+  L.knownProviders = () => {
+    const out = new Map();
+    const add = (name, place) => {
+      const n = String(name || '').trim();
+      if (n && !out.has(n.toLowerCase())) out.set(n.toLowerCase(), { name: n, place: place || '' });
+      else if (n && place && !out.get(n.toLowerCase()).place) out.get(n.toLowerCase()).place = place;
+    };
+    const fromProfile = PHP.providers && PHP.getState && PHP.getState() ? PHP.providers().slice().sort((a, b) => Number(PHP.isCurrent(b)) - Number(PHP.isCurrent(a))) : [];
+    fromProfile.forEach((p) => add(PHP.providerName(p) || p.office, addr(p)));
+    (L.all ? L.all() : [])
+      .filter((r) => r.kind === 'appointment')
+      .sort((a, b) => (String(a.at) < String(b.at) ? 1 : -1))
+      .forEach((r) => add(PHP.ov(r, 'provider'), r.place));
+    return [...out.values()];
+  };
+  L.findProvider = (name) => L.knownProviders().find((p) => p.name.toLowerCase() === String(name || '').trim().toLowerCase());
+  L.providerOpts = (v) => {
+    const names = L.knownProviders().map((p) => p.name);
+    if (PHP.isFilled(v.provider) && v.provider !== 'Other' && !names.includes(v.provider)) names.push(v.provider);
+    return names.concat('Other');
+  };
 
   // Fields use the Profile's field types (js/fields.js) plus datetime, day and rating
   const notes = { k: 'notes', label: 'Notes', type: 'long', w: 'full' };
@@ -177,9 +204,10 @@
         { k: 'unit', label: 'Unit', type: 'select', w: 'third', noOther: true, opts: (v) => ((L.metric(v.metric) || {}).units || []).filter(Boolean), showIf: (v) => ((L.metric(v.metric) || {}).units || []).filter(Boolean).length > 1 },
         { k: 'unitOther', label: 'Unit', type: 'text', w: 'third', showIf: (v) => v.metric === 'Other' },
         { k: 'context', label: 'When was it taken', type: 'select', w: 'half', opts: (L.metric('glucose') || {}).context, showIf: (v) => v.metric === 'glucose' },
+        { k: 'workout', label: 'Workout', type: 'select', w: 'half', opts: L.WORKOUTS, showIf: (v) => v.metric === 'exercise' },
         notes,
       ],
-      title: (r) => L.metricLabel(r),
+      title: (r) => (r.metric === 'exercise' && PHP.ov(r, 'workout')) || L.metricLabel(r),
       sub: (r) => [L.readingText(r), L.fmtWhen(r.at, r.atPart), r.context].filter(Boolean).join(' · '),
     },
     {
@@ -235,15 +263,26 @@
       blurb: 'Who you saw and what came of it',
       fields: [
         when('Date', { start: 'other' }),
-        { k: 'provider', label: 'Who you saw', type: 'text', w: 'half', suggest: names('appointment') },
-        { k: 'place', label: 'Where', type: 'text', w: 'half', suggest: () => L.recent ? L.recent('appointment', 'place') : [] },
+        // A dropdown of known providers (with Other to type one), or a text box when none are known yet
+        { k: 'provider', label: 'Who you saw', type: 'select', w: 'half', opts: (v) => L.providerOpts(v), showIf: () => L.knownProviders().length > 0 },
+        { k: 'provider', label: 'Who you saw', type: 'text', w: 'half', showIf: () => !L.knownProviders().length },
+        { k: 'place', label: 'Location', type: 'text', w: 'half', suggest: () => [...new Set(L.knownProviders().map((p) => p.place).filter(Boolean).concat(L.recent ? L.recent('appointment', 'place') : []))] },
         { k: 'reason', label: 'Reason for the visit', type: 'text', w: 'full' },
         { k: 'outcomes', label: 'From this visit', type: 'checklist', w: 'full', items: OUTCOMES.map((o, i) => ({ k: 'o' + i, label: o })) },
         { k: 'followUp', label: 'Next visit', type: 'day', w: 'half' },
         notes,
       ],
-      title: (r) => r.provider || r.place || 'Appointment',
-      sub: (r) => [L.fmtWhen(r.at, r.atPart), r.provider && r.place, r.reason].filter(Boolean).join(' · '),
+      // Picking a provider fills in Location with their office and address, unless a location was typed
+      autofill: (e, k) => {
+        if (k !== 'provider' && k !== 'providerOther') return null;
+        const p = L.findProvider(PHP.ov(e, 'provider'));
+        const place = (p && p.place) || '';
+        if (PHP.isFilled(e.place) && e.place !== e._autoPlace) return null;
+        e._autoPlace = place;
+        return { place };
+      },
+      title: (r) => PHP.ov(r, 'provider') || r.place || 'Appointment',
+      sub: (r) => [L.fmtWhen(r.at, r.atPart), PHP.ov(r, 'provider') && r.place, r.reason].filter(Boolean).join(' · '),
     },
     {
       id: 'lab',

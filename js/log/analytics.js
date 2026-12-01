@@ -291,7 +291,7 @@
         const label = m ? m.label : String(r.metricOther).trim();
         const v = m ? L.toBase(m.k, r.value, r.unit) : parseFloat(r.value);
         const src = (lab ? 'lab:' : 'm:') + name;
-        if (isFinite(v)) add(ensure(src, { label: m && m.k === 'bp' ? 'Top blood pressure number' : label, unit, type: 'num', group: lab ? 'lab' : m ? m.group : 'measure', src, metric: m && m.k }), d, v, r);
+        if (isFinite(v)) add(ensure(src, { label: m && m.k === 'bp' ? 'Top blood pressure number' : label, unit, type: 'num', group: lab ? 'lab' : m ? m.group : 'measure', src, metric: m && m.k, count: !!(m && m.sum) }), d, v, r);
         if (m && m.k === 'bp') {
           const v2 = parseFloat(r.value2);
           if (isFinite(v2)) add(ensure('m:bp2', { label: 'Bottom blood pressure number', unit, type: 'num', group: 'vital', src, metric: 'bp', second: true }), d, v2, r);

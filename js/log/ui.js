@@ -35,15 +35,17 @@
   const PAGES = [
     ['daily', 'Daily'],
     ['appointments', 'Appointments'],
-    ['labs', 'Lab results'],
-    ['health', 'Conditions and symptoms'],
     ['procedures', 'Procedures'],
+    ['health', 'Conditions'],
+    ['labs', 'Lab results'],
     ['notes', 'Notes'],
   ];
   let page = PAGES.some(([id]) => id === getMeta().logPage) ? getMeta().logPage : 'daily';
   const pageMore = {}; // how many entries each page shows; on screen only
   let started = false;
-  const checkin = { day: '', open: false, step: 0 }; // Today's check-in: open or closed, and which question; on screen only
+  const checkin = { day: '', open: false, step: 0 };
+  const activity = { day: '', open: false, step: 0 }; // the Activity card on Daily, the same way
+  const revealed = new Set(); // which reading cards (Vitals, Body measurements) are open; on screen only // Today's check-in: open or closed, and which question; on screen only
   let quiet = false; // set while this screen saves its own typing, so it isn't redrawn under the cursor
   let ctxCache = null;
   const ctx = () => ctxCache || (ctxCache = AN.build(L.all()));
@@ -194,7 +196,7 @@
     const body = h('div');
     const sig = () => K.fields.filter((f) => f.redraw).map((f) => obj[f.k] || '').join('|');
     let last = sig();
-    const draw = () => body.replaceChildren(A.fieldGrid(K.fields, obj, changed));
+    const draw = () => body.replaceChildren(A.fieldGrid(K.fields, obj, changed, K.autofill));
     function changed() {
       const now = sig();
       if (now === last) return;
@@ -216,6 +218,11 @@
       if ((obj.kind === 'dose' || obj.kind === 'track') && !obj.item) {
         d.querySelector('.log-dlg-msg').textContent = 'Choose which one first.';
         return;
+      }
+      // A provider typed under Other is kept as the name, so it is offered next time
+      if (obj.kind === 'appointment' && obj.provider === 'Other') {
+        obj.provider = String(obj.providerOther || '').trim();
+        delete obj.providerOther;
       }
       d.close();
       await L.save(obj);
@@ -370,7 +377,7 @@
   }
   function health(main) {
     main.append(
-      pageHead('Conditions and symptoms', [
+      pageHead('Conditions', [
         ['+ Symptom', { kind: 'symptom' }],
         ['+ Illness', { kind: 'illness' }],
         ['+ Condition', { kind: 'condition' }],
@@ -382,7 +389,7 @@
     const past = conds.filter((r) => !K.current(r));
     main.append(
       card(
-        'Conditions',
+        'Diagnoses',
         cur.length ? h('div', { class: 'log-list' }, cur.map((r) => row(r))) : !past.length ? empty('None yet', 'Diagnoses you live with, such as diabetes or arthritis.') : null,
         past.length ? h('details', { class: 'log-past' }, h('summary', { text: `Past (${past.length})` }), h('div', { class: 'log-list' }, past.map((r) => row(r)))) : null
       )
@@ -403,20 +410,192 @@
     main.append(card(null, all.length ? entryList('notes', all) : empty('No notes yet', 'Anything else worth remembering.')));
   }
 
-  // Readings for Daily: a button per measure in the group, showing what was logged today
+  // Vitals and Body measurements on Daily: closed until tapped, then a row per measure with today's reading
   function readingCard(g, day) {
     const todays = L.byKind('measure').filter((r) => L.dayOf(r) === day);
-    const tiles = L.METRICS.filter((m) => m.group === g.id && !m.retired).map((m) => {
-      const mine = todays.filter((r) => r.metric === m.k).sort((a, b) => (sortKey(a) < sortKey(b) ? -1 : 1));
+    const open = revealed.has(g.id);
+    const metrics = L.METRICS.filter((m) => m.group === g.id && !m.retired);
+    const n = todays.filter((r) => metrics.some((m) => m.k === r.metric)).length;
+    const box = h('section', { class: 'card log-card reveal' + (open ? ' open' : ''), id: 'logReadings-' + g.id });
+    const head = h(
+      'button',
+      {
+        type: 'button',
+        class: 'reveal-head',
+        'aria-expanded': String(open),
+        onclick: () => {
+          if (revealed.has(g.id)) revealed.delete(g.id);
+          else revealed.add(g.id);
+          box.replaceWith(readingCard(g, day));
+          const again = document.getElementById('logReadings-' + g.id);
+          again && again.querySelector('.reveal-head').focus();
+        },
+      },
+      h('h2', { text: g.label }),
+      h('span', { class: 'sub', text: n ? `${n} today` : '' })
+    );
+    const rows = metrics.map((m) => {
+      const mine = todays.filter((r) => r.metric === m.k).sort((x, y) => (sortKey(x) < sortKey(y) ? -1 : 1));
       const last = mine[mine.length - 1];
       return h(
         'button',
-        { type: 'button', class: 'shortcut' + (last ? ' done' : ''), onclick: () => openEditor({ kind: 'measure', metric: m.k, unit: m.units[0], _group: g.id }) },
+        { type: 'button', class: 'reading-row' + (last ? ' done' : ''), onclick: () => openEditor({ kind: 'measure', metric: m.k, unit: m.units[0], _group: g.id }) },
         h('b', { text: m.label }),
-        h('span', { text: last ? L.readingText(last) + (mine.length > 1 ? ` (${mine.length} today)` : '') : 'Tap to log' })
+        last ? h('span', { text: L.readingText(last) + (mine.length > 1 ? ` (${mine.length} today)` : '') }) : null
       );
     });
-    return h('section', { class: 'card log-card', id: 'logReadings-' + g.id }, h('h2', { text: g.label }), h('div', { class: 'shortcuts' }, tiles));
+    box.append(head);
+    if (open) box.append(h('div', { class: 'reading-list' }, rows));
+    return box;
+  }
+
+  // Activity on Daily: a closed card with one button; opened, steps then exercise, each a meter, saved as you go
+  function activityCard(day) {
+    const steps = L.METRICS.find((m) => m.k === 'steps');
+    const ex = L.METRICS.find((m) => m.k === 'exercise');
+    const todays = L.byKind('measure').filter((r) => L.dayOf(r) === day);
+    const copy = (r) => JSON.parse(JSON.stringify(r));
+    const fresh = () => ({ kind: 'measure', metric: 'exercise', unit: 'min', at: day });
+    const stepsRec = copy(todays.find((r) => r.metric === 'steps') || { kind: 'measure', metric: 'steps', unit: 'steps', at: day });
+    const exRecs = todays.filter((r) => r.metric === 'exercise').sort((x, y) => (x.createdAt < y.createdAt ? -1 : 1)).map(copy);
+    if (!exRecs.length) exRecs.push(fresh());
+    const gone = []; // exercises removed while open
+    if (activity.day !== day) Object.assign(activity, { day, open: false, step: 0 });
+    const num = (v) => Number(v).toLocaleString('en-US');
+    const stepsField = { k: 'value', label: 'Steps', type: 'slider', w: 'full', max: steps.meter.max, step: steps.meter.step, tickEvery: steps.meter.tickEvery, fmt: num, tickFmt: (v) => (v ? v / 1000 + 'k' : '0') };
+    const exFields = [
+      { k: 'value', label: 'Minutes', type: 'slider', w: 'twothird', max: ex.meter.max, step: ex.meter.step, tickEvery: ex.meter.tickEvery, unit: 'min' },
+      { k: 'workout', label: 'Workout', type: 'select', w: 'third', opts: L.WORKOUTS },
+    ];
+    const filled = (r) => PHP.isFilled(r.value) || PHP.isFilled(r.workout);
+    let timer;
+    const status = h('span', { class: 'sub log-saved', 'aria-live': 'polite' });
+    const store = async () => {
+      clearTimeout(timer);
+      quiet = true;
+      try {
+        const jobs = [];
+        for (const r of [stepsRec, ...exRecs]) {
+          if (filled(r)) jobs.push(L.save(r, { undoable: false }).then((saved) => saved && (r.id = saved.id)));
+          else if (r.id && L.get(r.id)) jobs.push(L.remove([r.id]).then(() => delete r.id));
+        }
+        const ids = gone.splice(0).filter((id) => L.get(id));
+        if (ids.length) jobs.push(L.remove(ids));
+        const p = Promise.all(jobs);
+        quiet = false;
+        await p;
+      } finally {
+        quiet = false;
+      }
+      status.textContent = 'Saved';
+    };
+    const changed = () => {
+      status.textContent = '';
+      clearTimeout(timer);
+      timer = setTimeout(store, 500);
+    };
+    const box = h('section', { class: 'card log-card checkin activity', id: 'logActivity' });
+    const pills = () => {
+      const out = [];
+      if (PHP.isFilled(stepsRec.value)) out.push(`${num(stepsRec.value)} steps`);
+      exRecs.filter(filled).forEach((r) => out.push([PHP.ov(r, 'workout') || 'Exercise', PHP.isFilled(r.value) ? r.value + ' min' : ''].filter(Boolean).join(' ')));
+      return out;
+    };
+    const STEPS = 2;
+    const draw = (opts = {}) => {
+      const head = h('div', { class: 'log-card-head' }, h('h2', { text: 'Activity' }), status);
+      box.classList.toggle('open', activity.open);
+      if (!activity.open) {
+        const done = pills();
+        box.classList.toggle('done', done.length > 0);
+        box.replaceChildren(
+          head,
+          ...(done.length ? [h('div', { class: 'checkin-sum' }, done.map((t) => h('span', { class: 'checkin-pill', text: t })))] : []),
+          btn(done.length ? 'ghost' : 'primary big', done.length ? 'Edit activity' : 'Log activity', () => {
+            activity.open = true;
+            activity.step = 0;
+            draw({ dir: 1 });
+            box.querySelector('input, select')?.focus({ preventScroll: true });
+          })
+        );
+        return;
+      }
+      const i = Math.min(activity.step, STEPS - 1);
+      const last = i === STEPS - 1;
+      const go = (d) => {
+        activity.step = i + d;
+        draw({ dir: d });
+        box.querySelector('input, select')?.focus({ preventScroll: true });
+      };
+      const next = btn('primary', '', () => {
+        if (!last) return go(1);
+        store();
+        activity.open = false;
+        draw({ cheer: true });
+      });
+      const label = () => (next.textContent = last ? 'Done' : PHP.isFilled(stepsRec.value) ? 'Next' : 'Skip');
+      label();
+      const onChange = () => {
+        changed();
+        label();
+      };
+      let body;
+      if (i === 0) body = A.fieldGrid([stepsField], stepsRec, onChange);
+      else
+        body = h(
+          'div',
+          { class: 'ex-list' },
+          exRecs.map((r, n) =>
+            h(
+              'div',
+              { class: 'ex-item' },
+              A.fieldGrid(exFields, r, onChange),
+              exRecs.length > 1
+                ? h('button', {
+                    type: 'button',
+                    class: 'slider-clear ex-remove',
+                    text: 'Remove',
+                    onclick: () => {
+                      if (r.id) gone.push(r.id);
+                      exRecs.splice(n, 1);
+                      changed();
+                      draw();
+                    },
+                  })
+                : null
+            )
+          ),
+          btn('ghost', '+ Add exercise', () => {
+            exRecs.push(fresh());
+            draw();
+            const items = box.querySelectorAll('.ex-item');
+            items[items.length - 1].querySelector('input')?.focus({ preventScroll: true });
+          })
+        );
+      box.replaceChildren(
+        head,
+        h(
+          'div',
+          { class: 'checkin-progress', role: 'progressbar', 'aria-valuemin': 1, 'aria-valuemax': STEPS, 'aria-valuenow': i + 1, 'aria-label': 'Question' },
+          [0, 1].map((n) => h('span', { class: n < i ? 'past' : n === i ? 'now' : '' }))
+        ),
+        h('div', { class: 'checkin-step' }, body),
+        h(
+          'div',
+          { class: 'checkin-nav' },
+          i > 0
+            ? btn('ghost', 'Back', () => go(-1))
+            : btn('ghost', 'Close', () => {
+                store();
+                activity.open = false;
+                draw();
+              }),
+          next
+        )
+      );
+    };
+    draw();
+    return box;
   }
 
   /* ---------- Daily ---------- */
@@ -534,7 +713,7 @@
         box.classList.toggle('done', done);
         box.replaceChildren(
           head,
-          ...(answered.length ? [h('div', { class: 'checkin-sum' + (opts.cheer ? ' cheer' : '') }, answered.map((c) => h('span', { class: 'checkin-pill', text: fmt(c) })))] : []),
+          ...(answered.length ? [h('div', { class: 'checkin-sum' }, answered.map((c) => h('span', { class: 'checkin-pill', text: fmt(c) })))] : []),
           btn(done ? 'ghost' : 'primary big', done ? 'Edit check-in' : 'Complete check-in', () => {
             checkin.open = true;
             checkin.step = done ? 0 : Math.max(0, steps.findIndex((st) => !PHP.fieldFilled(st[0], obj)));
@@ -569,7 +748,7 @@
         progress,
         h(
           'div',
-          { class: 'checkin-step' + (opts.dir ? (opts.dir > 0 ? ' in-next' : ' in-back') : '') },
+          { class: 'checkin-step' },
           A.fieldGrid(steps[i], obj, () => {
             changed();
             label();
@@ -590,7 +769,8 @@
     draw();
     main.append(box);
 
-    ['activity', 'vital', 'measure'].forEach((id) => main.append(readingCard(L.READING_GROUPS.find((g) => g.id === id), day)));
+    main.append(activityCard(day));
+    ['vital', 'measure'].forEach((id) => main.append(readingCard(L.READING_GROUPS.find((g) => g.id === id), day)));
 
     // Today's entries and what is coming up
     const todays = L.all()

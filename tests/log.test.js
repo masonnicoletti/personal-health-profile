@@ -219,18 +219,29 @@ const clickText = (p, sel, text) =>
 
   // The Log tab's sidebar: Daily, then a page for each kind of event
   const side = await page.$$eval('#logMain .log-side .nav-link > span:first-child', (b) => b.map((x) => x.textContent));
-  ok(side.join() === 'Daily,Appointments,Lab results,Conditions and symptoms,Procedures,Notes', 'the Log tab has a sidebar of pages: ' + side.join(', '));
+  ok(side.join() === 'Daily,Appointments,Procedures,Conditions,Lab results,Notes', 'the Log tab has a sidebar of pages: ' + side.join(', '));
   ok((await page.$eval('#logMain .log-side .active', (e) => e.dataset.page)) === 'daily', 'Daily is open');
   const cardsOrder = await page.$$eval('#logMain .log-page > .card h2', (h) => h.map((x) => x.textContent));
   ok(cardsOrder.indexOf("Today's check-in") > cardsOrder.indexOf('Log') && cardsOrder.indexOf('Activity') === cardsOrder.indexOf("Today's check-in") + 1 && cardsOrder.indexOf('Vitals') === cardsOrder.indexOf('Activity') + 1 && cardsOrder.indexOf('Body measurements') === cardsOrder.indexOf('Vitals') + 1, 'Daily: Log, check-in, Activity, Vitals, Body measurements: ' + cardsOrder.join(', '));
-  const vit = await page.$$eval('#logReadings-vital .shortcut b', (b) => b.map((x) => x.textContent));
-  ok(vit.join() === 'Blood pressure,Pulse,Temperature,Oxygen level (SpO₂),Blood sugar,Breathing rate,Peak flow', 'Vitals: ' + vit.join(', '));
-  const bod = await page.$$eval('#logReadings-measure .shortcut b', (b) => b.map((x) => x.textContent));
+  ok((await page.evaluate(() => getComputedStyle(document.querySelector('#logCheckin h2')).textTransform)) === 'capitalize', 'headers capitalize every word');
+
+  // Vitals and Body measurements: closed until tapped, then one row per measure
+  ok((await page.$$('#logReadings-vital .reading-row')).length === 0 && (await page.$eval('#logReadings-vital .reveal-head', (e) => e.getAttribute('aria-expanded'))) === 'false', 'Vitals starts closed');
+  ok((await page.$eval('#logReadings-vital .reveal-head .sub', (e) => e.textContent)) === '1 today', 'and says what was logged today');
+  await page.click('#logReadings-vital .reveal-head');
+  await wait(100);
+  const vit = await page.$$eval('#logReadings-vital .reading-row b', (b) => b.map((x) => x.textContent));
+  ok(vit.join() === 'Blood pressure,Pulse,Temperature,Oxygen level (SpO₂),Blood sugar,Breathing rate,Peak flow', 'tapped, Vitals lists its measures: ' + vit.join(', '));
+  const rowsTxt = await page.$$eval('#logReadings-vital .reading-row', (r) => r.map((x) => x.textContent));
+  ok(rowsTxt[0] === 'Blood pressure142/91 mmHg' && rowsTxt[1] === 'Pulse' && !rowsTxt.some((t) => t.includes('Tap to log')), 'a row shows today’s reading, and nothing else: ' + rowsTxt.slice(0, 2).join(' | '));
+  ok(await page.$eval('#logReadings-vital .reading-list', (e) => getComputedStyle(e).flexDirection === 'column'), 'the rows are stacked');
+  await page.click('#logReadings-measure .reveal-head');
+  await wait(100);
+  const bod = await page.$$eval('#logReadings-measure .reading-row b', (b) => b.map((x) => x.textContent));
   ok(bod.join() === 'Weight,Body fat,BMI', 'Body measurements: ' + bod.join(', '));
-  ok((await page.$$eval('#logReadings-activity .shortcut b', (b) => b.map((x) => x.textContent))).join() === 'Steps,Exercise', 'Activity: steps and exercise');
-  ok(await page.evaluate(() => [...document.querySelectorAll('#logReadings-vital .shortcut')].some((t) => t.textContent === 'Blood pressure142/91 mmHg')), 'the blood pressure button shows today’s reading');
+  await page.screenshot({ path: OUT + '/log-1f-readings.png', fullPage: true });
   // A body measurement: its own title and only its own choices
-  await clickText(page, '#logReadings-measure .shortcut b', 'Weight');
+  await clickText(page, '#logReadings-measure .reading-row b', 'Weight');
   await wait(100);
   ok((await page.$eval('#logDlgTitle', (e) => e.textContent)) === 'Body measurement', 'a weight opens as a body measurement');
   const bopts = (await page.$$eval('.log-dialog select', (s) => [...s[0].options].map((x) => x.textContent).filter(Boolean))).join();
@@ -242,6 +253,52 @@ const clickText = (p, sel, text) =>
   ok(pick.includes('Vitals') && pick.includes('Body measurements') && pick.includes('Activity') && !pick.includes('Vitals or measurement'), 'the full list offers Vitals, Body measurements and Activity');
   await page.keyboard.press('Escape');
   await wait(100);
+
+  // Activity: a quiz like the check-in. Steps, then exercise: minutes and workout, and more than one
+  const meter = (sel, v) =>
+    page.evaluate(
+      (sel, v) => {
+        const r = document.querySelector(sel);
+        r.value = v;
+        r.dispatchEvent(new Event('input', { bubbles: true }));
+      },
+      sel,
+      v
+    );
+  ok((await page.$$('#logActivity input')).length === 0, 'Activity starts closed');
+  await clickText(page, '#logActivity button', 'Log activity');
+  await wait(100);
+  ok((await page.$eval('#logActivity .lbl', (e) => e.textContent)) === 'Steps', 'it asks for steps first, on a meter');
+  await meter('#logActivity input[type=range]', '8500');
+  await wait(50);
+  ok((await page.$eval('#logActivity .slider-out', (e) => e.textContent)) === '8,500', 'steps read 8,500');
+  await clickText(page, '#logActivity .checkin-nav button', 'Next');
+  await wait(50);
+  ok((await page.$$eval('#logActivity .f:not([hidden]) .lbl, #logActivity .f:not([hidden]) > label', (l) => l.map((x) => x.textContent))).join() === 'Minutes,Workout', 'then exercise: minutes and a workout side by side');
+  await meter('#logActivity .ex-item input[type=range]', '30');
+  await page.select('#logActivity .ex-item select', 'Walking');
+  await clickText(page, '#logActivity button', '+ Add exercise');
+  await wait(50);
+  ok((await page.$$('#logActivity .ex-item')).length === 2, '+ Add exercise adds another');
+  await meter('#logActivity .ex-item:nth-child(2) input[type=range]', '45');
+  await page.select('#logActivity .ex-item:nth-child(2) select', 'Other');
+  await wait(50);
+  await page.type('#logActivity .ex-item:nth-child(2) input[type=text]', 'Rowing');
+  await page.screenshot({ path: OUT + '/log-1g-activity.png' });
+  await clickText(page, '#logActivity .checkin-nav button', 'Done');
+  await wait(800);
+  recs = await page.evaluate(() => PHP.log.all());
+  const exs = recs.filter((r) => r.metric === 'exercise');
+  ok(recs.filter((r) => r.metric === 'steps').length === 1 && recs.find((r) => r.metric === 'steps').value === '8500' && exs.length === 2 && exs.some((r) => r.value === '30' && r.workout === 'Walking') && exs.some((r) => r.value === '45' && r.workout === 'Other' && r.workoutOther === 'Rowing'), 'saved as a steps reading and two exercises: ' + JSON.stringify(exs.map((r) => [r.value, r.workout, r.workoutOther])));
+  ok((await page.$$eval('#logActivity .checkin-pill', (p) => p.map((x) => x.textContent).join())) === '8,500 steps,Walking 30 min,Rowing 45 min', 'the closed card shows them');
+  await clickText(page, '#logActivity button', 'Edit activity');
+  await clickText(page, '#logActivity .checkin-nav button', 'Next');
+  await wait(50);
+  await clickText(page, '#logActivity .ex-item:nth-child(2) button', 'Remove');
+  await clickText(page, '#logActivity .checkin-nav button', 'Done');
+  await wait(800);
+  ok((await page.evaluate(() => PHP.log.all().filter((r) => r.metric === 'exercise').length)) === 1, 'Remove deletes an exercise');
+
   // Pages
   await clickText(page, '#logMain .log-side .nav-link span', 'Appointments');
   await wait(100);
@@ -249,14 +306,54 @@ const clickText = (p, sel, text) =>
   await clickText(page, '#logMain .log-page button', '+ Add appointment');
   await wait(100);
   ok((await page.$eval('#logDlgTitle', (e) => e.textContent)) === 'Appointment', '+ Add appointment opens an appointment');
-  await page.type('.log-dialog input[type=text]', 'Dr. Patel');
+  ok(await page.evaluate(() => [...document.querySelectorAll('.log-dialog .f:not([hidden]) label')].some((l) => l.textContent === 'Location')), 'Where is now Location');
+  await page.type('.log-dialog .f:not([hidden]) input[type=text]', 'Dr. Patel');
+  await page.evaluate(() => {
+    const l = [...document.querySelectorAll('.log-dialog label')].find((x) => x.textContent === 'Location');
+    const i = document.getElementById(l.htmlFor);
+    i.value = 'Elm Clinic, 12 Elm St';
+    i.dispatchEvent(new Event('input', { bubbles: true }));
+  });
   await clickText(page, '.log-dialog button', 'Save');
   await wait(300);
   ok(await page.evaluate(() => [...document.querySelectorAll('#logMain .log-page .log-row .t')].some((t) => t.textContent === 'Dr. Patel')), 'it is listed on the page');
   ok((await page.$eval('#logMain .log-side [data-page=appointments] .count', (e) => e.textContent)) === '1', 'the sidebar counts it');
-  await clickText(page, '#logMain .log-side .nav-link span', 'Conditions and symptoms');
+  // The next one offers known providers, from the Profile and earlier visits, and fills in Location
+  await page.evaluate(() => {
+    PHP.getState().data.providers = { values: {}, lists: { main: [{ id: 'pv1', prefix: 'Dr.', name: 'Ana Lin', office: 'Oak Heart Center', street: '5 Oak Ave', city: 'Charlottesville', state: 'VA', zip: '22903' }] } };
+  });
+  await clickText(page, '#logMain .log-page button', '+ Add appointment');
   await wait(100);
-  ok((await page.$$eval('#logMain .log-page > .card h2', (h) => h.map((x) => x.textContent))).join() === 'Conditions and symptoms,Conditions,Illnesses,Symptoms', 'Conditions and symptoms lists all three');
+  const provOpts = await page.$$eval('.log-dialog .f:not([hidden]) select', (s) => {
+    const sel = s.find((x) => [...x.options].some((o) => o.value === 'Other'));
+    return [...sel.options].map((o) => o.value);
+  });
+  ok(provOpts.join() === ',Dr. Ana Lin,Dr. Patel,Other', 'Who you saw is a dropdown of known providers: ' + provOpts.join(', '));
+  const locOf = () => page.evaluate(() => document.getElementById([...document.querySelectorAll('.log-dialog label')].find((x) => x.textContent === 'Location').htmlFor).value);
+  const pickProv = (v) =>
+    page.evaluate((v) => {
+      const sel = [...document.querySelectorAll('.log-dialog select')].find((x) => [...x.options].some((o) => o.value === 'Other'));
+      sel.value = v;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    }, v);
+  await pickProv('Dr. Ana Lin');
+  await wait(50);
+  ok((await locOf()) === 'Oak Heart Center, 5 Oak Ave, Charlottesville, VA 22903', 'a Profile provider fills in their office and address: ' + (await locOf()));
+  await pickProv('Dr. Patel');
+  await wait(50);
+  ok((await locOf()) === 'Elm Clinic, 12 Elm St', 'an earlier visit’s provider fills in where it was');
+  await pickProv('Other');
+  await wait(50);
+  await page.type('.log-dialog .f:not([hidden]) input[type=text]', 'Dr. New');
+  await wait(50);
+  ok((await locOf()) === '', 'a new provider leaves Location to type');
+  await page.keyboard.press('Escape');
+  await wait(100);
+  await page.evaluate(() => delete PHP.getState().data.providers);
+
+  await clickText(page, '#logMain .log-side .nav-link span', 'Conditions');
+  await wait(100);
+  ok((await page.$$eval('#logMain .log-page > .card h2', (h) => h.map((x) => x.textContent))).join() === 'Conditions,Diagnoses,Illnesses,Symptoms', 'Conditions lists diagnoses, illnesses and symptoms');
   ok(await page.evaluate(() => [...document.querySelectorAll('#logMain .log-page .log-row .t')].some((t) => t.textContent === 'Headache')), 'symptoms are listed there');
   await page.screenshot({ path: OUT + '/log-1e-conditions.png' });
   await clickText(page, '#logMain .log-side .nav-link span', 'Daily');
@@ -438,7 +535,7 @@ const clickText = (p, sel, text) =>
     return { pages: doc.getNumberOfPages(), text, b64: doc.output('datauristring').split(',')[1] };
   });
   fs.writeFileSync(OUT + '/log-report.pdf', Buffer.from(pdf.b64, 'base64'));
-  ok(['(Medications and supplements)', '(Vitals, measurements and activity)', '(Lab results)', '(Symptoms)', '(Patterns found in the log)'].every((s) => pdf.text.includes(s)), `report has its sections (${pdf.pages} pages)`);
+  ok(['(Medications And Supplements)', '(Vitals, Measurements And Activity)', '(Lab Results)', '(Symptoms)', '(Patterns Found In The Log)'].every((s) => pdf.text.includes(s)), `report has its sections (${pdf.pages} pages)`);
   const csv = await page.evaluate(() => PHP.log.report.csv(PHP.log.all()));
   ok(csv.split('\r\n')[0].startsWith('Date,Time,Type,What') && csv.split('\r\n').length > 1000, 'spreadsheet has a row per entry');
 

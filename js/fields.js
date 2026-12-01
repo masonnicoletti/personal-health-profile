@@ -117,7 +117,8 @@
       const range = h('input', { type: 'range', id, min, max, step, 'aria-labelledby': id + 'l' });
       const out = h('output', { class: 'slider-out', for: id });
       const clear = h('button', { type: 'button', class: 'linkish slider-clear', text: 'Clear' });
-      const fmt = (v) => (f.unit ? `${v} ${f.unit}` : String(v));
+      const show = f.fmt || String;
+      const fmt = (v) => (f.unit ? `${show(v)} ${f.unit}` : show(v));
       const draw = () => {
         const has = PHP.isFilled(obj[f.k]);
         const v = has ? Number(obj[f.k]) : (min + max) / 2;
@@ -125,7 +126,7 @@
         wrap.classList.toggle('unset', !has);
         range.style.setProperty('--p', has ? ((v - min) / (max - min)) * 100 + '%' : '0%');
         range.setAttribute('aria-valuetext', has ? fmt(v) : 'Not answered');
-        out.textContent = has ? String(v) : '–';
+        out.textContent = has ? show(v) : '–';
         if (f.unit) out.append(h('small', { text: ' ' + f.unit }));
         clear.hidden = !has;
       };
@@ -133,9 +134,6 @@
         if (obj[f.k] === range.value) return;
         set(range.value);
         draw();
-        out.classList.remove('bump');
-        void out.offsetWidth; // restart the little pop
-        out.classList.add('bump');
       };
       range.addEventListener('input', pick);
       // A tap on the spot where the hidden thumb rests sends no input event, so take the value on release
@@ -148,7 +146,7 @@
       });
       const every = f.tickEvery || step;
       const ticks = h('div', { class: 'slider-ticks', 'aria-hidden': 'true' });
-      for (let t = min; t <= max + 1e-9; t += every) ticks.append(h('span', { text: String(Math.round(t * 10) / 10) }));
+      for (let t = min; t <= max + 1e-9; t += every) ticks.append(h('span', { text: (f.tickFmt || String)(Math.round(t * 10) / 10) }));
       const ends = f.ends ? h('div', { class: 'rating-ends slider-ends' }, h('span', { text: f.ends[0] }), h('span', { text: f.ends[1] })) : null;
       wrap.classList.add('slider-f');
       wrap.append(h('div', { class: 'slider-head' }, h('span', { class: 'lbl', id: id + 'l', text: f.label }), out), h('div', { class: 'slider-box' }, range, ticks), ...(ends ? [ends] : []), clear);

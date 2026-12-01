@@ -55,7 +55,7 @@
     const heading = (t) => {
       ensure(60);
       font('bold', 13, C.text);
-      doc.text(t, M, y);
+      doc.text(t.replace(/(^|[\s(\-])(\p{Ll})/gu, (m, a, b) => a + b.toUpperCase()), M, y); // every word capitalized, as on screen
       y += 8;
     };
     const table = (head, body, columnStyles = {}) => {

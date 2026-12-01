@@ -135,7 +135,7 @@ async function openLog(p) {
   await until(B, () => PHP.log.all().length === 4);
   ok((await count(B)) === 4, 'device B gets every entry after signing in');
   ok(await B.evaluate(() => PHP.log.get('x1').notes === 'behind the eyes'), 'decrypted intact');
-  ok((await B.evaluate(() => PHP.log.prefs().focuses.join())) === 'heart' && (await B.$$eval('#logMain .shortcut b', (b) => b.map((x) => x.textContent))).includes('Blood pressure'), 'the focus chosen on A is used on B too, without asking again');
+  ok((await B.evaluate(() => PHP.log.prefs().focuses.join())) === 'heart' && (await B.$$eval('#logMain .chip', (b) => b.map((x) => x.textContent))).includes('Blood pressure'), 'the focus chosen on A is used on B too, without asking again');
 
   // Edits both ways, a conflict while B is offline, and a delete
   await B.setOfflineMode(true);

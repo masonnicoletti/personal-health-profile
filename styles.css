@@ -1136,30 +1136,13 @@ button.set-row:focus-visible { outline: none; box-shadow: inset var(--focus); }
 .checkin .btn.big { align-self: flex-start; }
 .checkin.done .log-card-head h2::after { content: "✓"; display: inline-grid; place-items: center; width: 1.4em; height: 1.4em; margin-left: 10px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 0.8em; vertical-align: 0.1em; }
 .checkin-progress { display: flex; gap: 6px; }
-.checkin-progress span { flex: 1; height: 6px; border-radius: 999px; background: var(--border); transition: background 0.3s; }
+.checkin-progress span { flex: 1; height: 6px; border-radius: 999px; background: var(--border); }
 .checkin-progress .past, .checkin-progress .now { background: var(--accent); }
 .checkin-progress .now { opacity: 0.55; }
 .checkin-step { min-height: 150px; }
 .checkin-nav { display: flex; justify-content: space-between; gap: 12px; }
 .checkin-nav .btn { min-width: 110px; }
-@media (prefers-reduced-motion: no-preference) {
-  .slider-out.bump { animation: slider-bump 0.25s ease-out; }
-  .checkin.open { animation: checkin-open 0.3s ease-out; }
-  .checkin-step.in-next { animation: checkin-in-next 0.3s ease-out; }
-  .checkin-step.in-back { animation: checkin-in-back 0.3s ease-out; }
-  .checkin-sum.cheer .checkin-pill { animation: checkin-pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) backwards; }
-  .checkin-sum.cheer .checkin-pill:nth-child(2) { animation-delay: 0.06s; }
-  .checkin-sum.cheer .checkin-pill:nth-child(3) { animation-delay: 0.12s; }
-  .checkin-sum.cheer .checkin-pill:nth-child(4) { animation-delay: 0.18s; }
-  .checkin-sum.cheer .checkin-pill:nth-child(5) { animation-delay: 0.24s; }
-  .checkin-sum.cheer .checkin-pill:nth-child(6) { animation-delay: 0.3s; }
-  .checkin.done .checkin-sum.cheer ~ * { animation: checkin-pop 0.45s 0.3s backwards; }
-}
-@keyframes slider-bump { 40% { transform: scale(1.25); } }
-@keyframes checkin-open { from { transform: scale(0.98); opacity: 0.6; } }
-@keyframes checkin-in-next { from { transform: translateX(24px); opacity: 0; } }
-@keyframes checkin-in-back { from { transform: translateX(-24px); opacity: 0; } }
-@keyframes checkin-pop { from { transform: scale(0.6); opacity: 0; } }
+@keyframes reveal-in { from { transform: translateX(24px); opacity: 0; } }
 .checkin-step .slider-f, .checkin-step .slider-box, .checkin-step .slider-ends { max-width: 560px; }
 .slider-f input[type="range"], .slider-f input[type="range"]:focus { border: 0; padding: 0; box-shadow: none; background: transparent; }
 .checkin.open .checkin-progress, .checkin.open .checkin-nav { max-width: 560px; }
@@ -1179,3 +1162,43 @@ button.set-row:focus-visible { outline: none; box-shadow: inset var(--focus); }
   .log-side ul { flex-direction: row; }
   .log-side .nav-link { white-space: nowrap; width: auto; border-radius: 999px; padding: 8px 14px; }
 }
+
+/* Headers: every word starts with a capital letter, across the app (dates and questions excepted) */
+h1, h2, h3 { text-transform: capitalize; }
+.log-day, #confirmTitle, .log-dialog .quick-q { text-transform: none; }
+
+/* Health Log: Vitals and Body measurements cards, closed until tapped, then one row per measure */
+.reveal { gap: 0; }
+.reveal-head {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 0; margin: 0;
+  font: inherit; color: inherit; text-align: left; background: none; border: 0; cursor: pointer; min-height: 44px;
+}
+.reveal-head h2 { margin: 0; }
+.reveal-head .sub { margin-left: auto; }
+.reveal-head::after {
+  content: ""; width: 9px; height: 9px; flex: none; margin: 0 4px 4px 8px;
+  border-right: 2px solid var(--sub); border-bottom: 2px solid var(--sub); transform: rotate(45deg);
+}
+.reveal.open .reveal-head::after { transform: rotate(225deg); margin-bottom: -4px; }
+.reveal-head:focus-visible { outline: none; box-shadow: var(--focus); border-radius: var(--radius-sm); }
+.reading-list { display: flex; flex-direction: column; margin-top: 12px; }
+.reading-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%;
+  min-height: 54px; padding: 10px 14px; font: inherit; color: var(--text); text-align: left;
+  background: none; border: 0; border-top: 1px solid var(--border); cursor: pointer; border-radius: 0;
+}
+.reading-row:first-child { border-top: 0; }
+.reading-row:hover { background: var(--bg); }
+.reading-row:focus-visible { outline: none; box-shadow: var(--focus); border-radius: var(--radius-sm); }
+.reading-row span { color: var(--accent); font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) {
+  .reveal.open .reading-list { animation: reveal-in 0.25s ease-out; }
+}
+
+/* Health Log: Activity's exercise list (minutes and workout side by side) */
+.ex-list { display: flex; flex-direction: column; gap: 16px; align-items: flex-start; }
+.ex-item { width: 100%; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+.ex-item .grid { align-items: end; }
+.activity .checkin-step .slider-f { max-width: none; }
+.ex-remove { margin-top: 4px; }
+.activity.open .checkin-progress, .activity.open .checkin-nav { max-width: none; }
