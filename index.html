@@ -14,15 +14,6 @@
   <meta name="apple-mobile-web-app-title" content="Health Profile">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="styles.css">
-  <script>
-    // Design pilot: ?design=a|b|c layers design/pilot-X.css on top (remembered on this device); ?design=off clears it
-    try {
-      var d = new URLSearchParams(location.search).get('design');
-      if (d) d === 'off' ? localStorage.removeItem('php.design') : localStorage.setItem('php.design', d);
-      d = localStorage.getItem('php.design');
-      if (/^[a-z]$/.test(d || '')) document.write('<link rel="stylesheet" href="design/pilot-' + d + '.css">');
-    } catch (e) {}
-  </script>
 </head>
 <body>
   <!-- Home screen -->

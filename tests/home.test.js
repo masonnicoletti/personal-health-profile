@@ -263,12 +263,12 @@ const clickText = (p, sel, text) =>
   await clickText(page, '#pdfPresets .preset', 'Choose sections');
   await clickText(page, '#pdfDialog button', 'Cancel');
 
-  // Menu bar buttons: white with cerulean text; Save PDF stays solid cerulean
+  // Menu bar buttons: soft see-through pills with light text; Save PDF stays solid cerulean
   const colors = await page.evaluate(() => {
     const st = (sel) => { const c = getComputedStyle(document.querySelector(sel)); return [c.backgroundColor, c.color]; };
     return { settings: st('#formView .settings-open'), privacy: st('#formView .privacy-open'), save: st('#formView .pdf-open') };
   });
-  ok(colors.settings.join() === 'rgb(255, 255, 255),rgb(18, 48, 90)' && colors.privacy.join() === colors.settings.join(), 'menu bar buttons are white with dark blue text');
+  ok(colors.settings.join() === 'rgba(255, 255, 255, 0.1),rgb(243, 245, 248)' && colors.privacy.join() === colors.settings.join(), 'menu bar buttons are soft see-through pills with light text: ' + colors.settings.join(' / '));
   ok(colors.save[0] === 'rgb(0, 123, 167)' && colors.save[1] === 'rgb(255, 255, 255)', 'Save PDF stays solid cerulean');
 
   // Phones: each menu bar stays on a single row

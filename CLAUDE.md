@@ -122,4 +122,5 @@ Behaviour:
 - Easy for anyone to use: large text and tap targets, minimal wording, nothing required, plain labels. User-facing text avoids "we", "us" and "our" (the privacy text is tested for it). Don't frame the app or its copy around a particular age group.
 - No icons in the form. The only exceptions are the circular "?" info buttons, which show a short "What to add / Why it helps" panel.
 - Colors are tokens in `:root` in `styles.css`: deep blue menu bar (`--bar`, `#12305a`) with light text (`--on-bar`), cerulean accent (`--accent`, `#007ba7`), light grey page background. Section headers are unshaded.
+- The look is "Soft": borderless white cards raised with `--raise` shadows on the grey page, large radii (`--radius` 20px, `--radius-sm` 12px), pill-shaped buttons and Health Log tabs (a segmented control in the bar), softly filled fields (`--field`), and grouped lists (entries, Settings rows) joined by thin dividers. An entry being edited stays a plain card, with no coloured line or outline beside it.
 - Data from other sections is offered as dropdowns or suggestions rather than retyped (offices, providers).
