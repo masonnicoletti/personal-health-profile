@@ -26,11 +26,16 @@
     { k: 'glucose', label: 'Blood sugar', group: 'vital', units: ['mg/dL', 'mmol/L'], toBase: { 'mmol/L': (v) => v * 18 }, range: [70, 139], context: ['Fasting', 'Before a meal', 'After a meal', 'Bedtime', 'Other'] },
     { k: 'resp', label: 'Breathing rate', group: 'vital', units: ['breaths/min'], range: [12, 20] },
 
+    { k: 'peakflow', label: 'Peak flow', group: 'vital', units: ['L/min'] },
+
     { k: 'weight', label: 'Weight', group: 'measure', units: ['lb', 'kg'], toBase: lbKg },
-    { k: 'waist', label: 'Waist', group: 'measure', units: ['in', 'cm'], toBase: { cm: (v) => v / 2.54 } },
     { k: 'bodyfat', label: 'Body fat', group: 'measure', units: ['%'] },
-    { k: 'steps', label: 'Steps', group: 'measure', units: ['steps'], decimals: 0 },
-    { k: 'peakflow', label: 'Peak flow', group: 'measure', units: ['L/min'] },
+    { k: 'bmi', label: 'BMI', group: 'measure', units: [''], range: [18.5, 24.9] },
+    // No longer offered for new entries; kept so earlier entries still show, chart and edit
+    { k: 'waist', label: 'Waist', group: 'measure', units: ['in', 'cm'], toBase: { cm: (v) => v / 2.54 }, retired: true },
+
+    { k: 'steps', label: 'Steps', group: 'activity', units: ['steps'], decimals: 0 },
+    { k: 'exercise', label: 'Exercise', group: 'activity', units: ['min'], decimals: 0 },
 
     { k: 'a1c', label: 'A1c', group: 'lab', units: ['%'], range: [4, 5.6] },
     { k: 'chol', label: 'Total cholesterol', group: 'lab', units: ['mg/dL'], range: [null, 199] },
@@ -87,7 +92,19 @@
   const itemsOf = (kinds) => () => (L.all ? L.all().filter((r) => kinds.includes(r.kind)) : []);
   // Select options that store an id or key but show a name
   const itemOpts = (kinds) => () => itemsOf(kinds)().map((r) => ({ v: r.id, t: r.name || 'Unnamed' }));
-  const metricOpts = (groups) => METRICS.filter((m) => groups.includes(m.group)).map((m) => ({ v: m.k, t: m.label })).concat({ v: 'Other', t: 'Something else' });
+  // A retired metric is offered only to an entry that already uses it
+  const metricOpts = (groups, current) => METRICS.filter((m) => groups.includes(m.group) && (!m.retired || m.k === current)).map((m) => ({ v: m.k, t: m.label })).concat({ v: 'Other', t: 'Something else' });
+  // Readings come in three groups, each with its own name; an entry's group is its metric's (or _group, set when it is started)
+  L.READING_GROUPS = [
+    { id: 'vital', label: 'Vitals', one: 'Vitals', blurb: 'Blood pressure, pulse, temperature, oxygen, blood sugar' },
+    { id: 'measure', label: 'Body measurements', one: 'Body measurement', blurb: 'Weight, body fat, BMI' },
+    { id: 'activity', label: 'Activity', one: 'Activity', blurb: 'Steps and exercise' },
+  ];
+  L.readingGroup = (r) => r._group || (L.metric(r.metric) || {}).group || '';
+  const groupsFor = (v) => {
+    const g = L.readingGroup(v);
+    return g && g !== 'any' ? [g] : ['vital', 'measure', 'activity'];
+  };
   const itemName = (id) => {
     const r = L.get && L.get(id);
     return (r && r.name) || '';
@@ -148,9 +165,11 @@
     {
       id: 'measure',
       label: 'Vitals or measurement',
+      // "Vitals", "Body measurement" or "Activity", from the reading's group
+      labelOf: (r) => (L.READING_GROUPS.find((g) => g.id === L.readingGroup(r)) || { one: 'Vitals or measurement' }).one,
       blurb: 'Blood pressure, pulse, blood sugar, weight',
       fields: [
-        { k: 'metric', label: 'What you measured', type: 'select', w: 'full', noOther: true, redraw: true, opts: () => metricOpts(['vital', 'measure']) },
+        { k: 'metric', label: 'What you measured', type: 'select', w: 'full', noOther: true, redraw: true, opts: (v) => metricOpts(groupsFor(v), v.metric) },
         { k: 'metricOther', label: 'Name', type: 'text', w: 'full', showIf: (v) => v.metric === 'Other', suggest: () => (L.recent ? L.recent('measure', 'metricOther') : []) },
         when('When', { parts: true }),
         { k: 'value', label: 'Reading', type: 'number', w: 'third' },
@@ -231,7 +250,7 @@
       label: 'Lab result',
       blurb: 'Blood work and other tests',
       fields: [
-        { k: 'metric', label: 'Test', type: 'select', w: 'full', noOther: true, redraw: true, opts: () => metricOpts(['lab']) },
+        { k: 'metric', label: 'Test', type: 'select', w: 'full', noOther: true, redraw: true, opts: (v) => metricOpts(['lab'], v.metric) },
         { k: 'metricOther', label: 'Test name', type: 'text', w: 'full', showIf: (v) => v.metric === 'Other', suggest: () => L.recent ? L.recent('lab', 'metricOther') : [] },
         { k: 'at', label: 'Date of the test', type: 'day', w: 'full', today: true },
         { k: 'value', label: 'Result', type: 'number', w: 'third' },
@@ -353,6 +372,11 @@
   ];
   L.KINDS = KINDS;
   L.kind = (id) => KINDS.find((k) => k.id === id);
+  // An entry's kind name, e.g. "Vitals" or "Body measurement" for a reading
+  L.kindLabel = (r) => {
+    const K = L.kind(r.kind);
+    return (K.labelOf && K.labelOf(r)) || K.label;
+  };
 
   // Daily check-in questions, in the order they appear in charts and analytics
   const CHECKIN = [

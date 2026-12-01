@@ -1,5 +1,5 @@
 /* Health Log: screens
- * Tabs: Today, History, Things I track, Trends, Timeline, Insights. Entries open in a dialog built from
+ * Tabs: Log (a sidebar: Daily, Appointments, Lab results, Conditions and symptoms, Procedures, Notes), History, Things I track, Trends, Timeline, Insights. Entries open in a dialog built from
  * js/log/schema.js with the Profile's field builder (A.fieldGrid), so the two look and behave alike.
  * Plain wording, large tap targets, no icons (the app's design conventions).
  */
@@ -12,7 +12,7 @@
   const { h, btn, toast, $, getMeta, setMeta, plural } = A;
 
   const TABS = [
-    ['today', 'Today'],
+    ['today', 'Log'],
     ['history', 'History'],
     ['tracking', 'Things I track'],
     ['trends', 'Trends'],
@@ -31,6 +31,17 @@
   ];
   let tab = TABS.some(([id]) => id === getMeta().logTab) || getMeta().logTab === 'more' ? getMeta().logTab : 'today';
   let rangeDays = [30, 90, 365, 0].includes(getMeta().logRange) ? getMeta().logRange : 90;
+  // The Log tab's sidebar: one page of daily logging, then a page for each kind of event
+  const PAGES = [
+    ['daily', 'Daily'],
+    ['appointments', 'Appointments'],
+    ['labs', 'Lab results'],
+    ['health', 'Conditions and symptoms'],
+    ['procedures', 'Procedures'],
+    ['notes', 'Notes'],
+  ];
+  let page = PAGES.some(([id]) => id === getMeta().logPage) ? getMeta().logPage : 'daily';
+  const pageMore = {}; // how many entries each page shows; on screen only
   let started = false;
   const checkin = { day: '', open: false, step: 0 }; // Today's check-in: open or closed, and which question; on screen only
   let quiet = false; // set while this screen saves its own typing, so it isn't redrawn under the cursor
@@ -97,6 +108,7 @@
     // On a phone the tabs scroll sideways: keep the chosen one in view
     const b = $('#logtab-' + shown);
     if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    main.classList.toggle('with-nav', tab === 'today');
     ({ today, history, tracking, trends, timeline, insights, more })[tab](main);
   }
   L.render = render;
@@ -115,7 +127,7 @@
         'button',
         { type: 'button', class: 'log-row-main', onclick: () => openEditor(r) },
         h('span', { class: 't', text: K.title(r) }),
-        h('span', { class: 's', text: [showKind && K.label, K.sub(r)].filter(Boolean).join(' · ') })
+        h('span', { class: 's', text: [showKind && L.kindLabel(r), K.sub(r)].filter(Boolean).join(' · ') })
       ),
       extra && h('span', { class: 'log-row-actions' }, extra)
     );
@@ -177,6 +189,7 @@
       obj._when = start;
     }
     if (obj.kind === 'measure' && !obj.unit && L.metric(obj.metric)) obj.unit = L.metric(obj.metric).units[0];
+    if (obj.kind === 'measure' && !obj._group) obj._group = L.readingGroup(obj) || 'any';
     const d = dialog();
     const body = h('div');
     const sig = () => K.fields.filter((f) => f.redraw).map((f) => obj[f.k] || '').join('|');
@@ -192,7 +205,8 @@
       draw();
     }
     draw();
-    const title = isNew ? K.label : 'Edit ' + K.label.charAt(0).toLowerCase() + K.label.slice(1);
+    const name = L.kindLabel(obj);
+    const title = isNew ? name : 'Edit ' + name.charAt(0).toLowerCase() + name.slice(1);
     const save = async () => {
       const filled = K.fields.some((f) => f.k !== 'at' && f.k !== 'item' && f.k !== 'metric' && PHP.fieldFilled(f, obj));
       if (!filled || (K.track && !PHP.isFilled(obj.name))) {
@@ -254,6 +268,10 @@
       openEditor({ kind });
     };
     const opt = (K) => {
+      if (K.id === 'measure')
+        return L.READING_GROUPS.map((g) =>
+          h('button', { type: 'button', class: 'setting', onclick: () => (d.close(), openEditor({ kind: 'measure', _group: g.id })) }, h('b', { text: g.label }), h('span', { text: g.blurb }))
+        );
       const off = (K.id === 'dose' && !hasMeds) || (K.id === 'track' && !hasTrackers);
       return h(
         'button',
@@ -268,7 +286,7 @@
         { class: 'dialog-body' },
         h('div', { class: 'panel-head' }, h('h2', { id: 'logDlgTitle', text: 'Log something' }), h('button', { type: 'button', class: 'btn ghost', text: 'Close', onclick: () => d.close() })),
         h('p', { class: 'log-group-label', text: 'Something that happened' }),
-        h('div', { class: 'settings-list picker' }, L.KINDS.filter((k) => !k.track).map(opt)),
+        h('div', { class: 'settings-list picker' }, L.KINDS.filter((k) => !k.track).flatMap(opt)),
         h('p', { class: 'log-group-label', text: 'Something to keep track of' }),
         h('div', { class: 'settings-list picker' }, L.KINDS.filter((k) => k.track).map(opt))
       )
@@ -277,8 +295,132 @@
   }
   L.openPicker = openPicker;
 
-  /* ---------- Today ---------- */
+  /* ---------- Log tab: a sidebar of pages ---------- */
+  function setPage(id) {
+    page = id;
+    setMeta({ logPage: id });
+    render();
+    window.scrollTo({ top: 0 });
+  }
+  const PAGE_KINDS = { appointments: ['appointment'], labs: ['lab'], health: ['condition', 'illness', 'symptom'], procedures: ['procedure'], notes: ['note'] };
   function today(main) {
+    const pane = h('div', { class: 'log-page' });
+    const nav = h(
+      'nav',
+      { class: 'log-side', 'aria-label': 'Log' },
+      h(
+        'ul',
+        {},
+        PAGES.map(([id, label]) => {
+          const n = PAGE_KINDS[id] ? L.byKind(...PAGE_KINDS[id]).length : 0;
+          return h(
+            'li',
+            {},
+            h('button', { type: 'button', class: 'nav-link' + (id === page ? ' active' : ''), 'data-page': id, 'aria-current': id === page ? 'page' : null, onclick: () => setPage(id) }, h('span', { text: label }), n ? h('span', { class: 'count', text: String(n) }) : null)
+          );
+        })
+      )
+    );
+    main.append(h('div', { class: 'log-layout' }, nav, pane));
+    ({ daily, appointments, labs, health, procedures, notes })[page](pane);
+    // On a phone the pages scroll sideways: keep the chosen one in view
+    const cur = nav.querySelector('.active');
+    if (cur && cur.scrollIntoView && window.innerWidth <= 960) cur.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  // A page's head: its title and its add buttons
+  const pageHead = (title, adds) =>
+    card(null, h('div', { class: 'log-card-head' }, h('h2', { text: title }), h('div', { class: 'log-adds' }, adds.map(([label, tpl], i) => btn(i ? 'ghost' : 'primary', label, () => openEditor({ ...tpl }))))));
+  // A list of entries, newest first, with dates as headings and "Show more" for long ones
+  function entryList(key, recs, { days = true } = {}) {
+    const limit = pageMore[key] || 30;
+    const out = [];
+    let lastDay = null;
+    recs.slice(0, limit).forEach((r) => {
+      const d = L.dayOf(r);
+      if (days && d !== lastDay) out.push(h('h3', { class: 'log-day', text: d ? PHP.fmtDate(d) : 'No date' }));
+      lastDay = d;
+      out.push(row(r));
+    });
+    if (recs.length > limit)
+      out.push(
+        btn('ghost', `Show more (${recs.length - limit} left)`, () => {
+          pageMore[key] = limit + 100;
+          render();
+        })
+      );
+    return h('div', { class: 'log-list' }, out);
+  }
+  const newest = (kinds) => L.byKind(...kinds).sort((a, b) => (sortKey(a) < sortKey(b) ? 1 : -1));
+
+  function appointments(main) {
+    const day = PHP.todayISO();
+    main.append(pageHead('Appointments', [['+ Add appointment', { kind: 'appointment' }]]));
+    const all = newest(['appointment']);
+    const soon = all.filter((r) => L.dayOf(r) > day).reverse();
+    const past = all.filter((r) => !(L.dayOf(r) > day));
+    if (!all.length) return main.append(card(null, empty('No appointments yet', 'Who you saw, why, and what came of it.')));
+    if (soon.length) main.append(card('Coming up', entryList('apptSoon', soon)));
+    if (past.length) main.append(card('Past', entryList('apptPast', past)));
+  }
+  function labs(main) {
+    main.append(pageHead('Lab results', [['+ Add lab result', { kind: 'lab' }]]));
+    const all = newest(['lab']);
+    main.append(card(null, all.length ? entryList('labs', all) : empty('No lab results yet', 'Blood work and other tests, with their normal ranges.')));
+  }
+  function health(main) {
+    main.append(
+      pageHead('Conditions and symptoms', [
+        ['+ Symptom', { kind: 'symptom' }],
+        ['+ Illness', { kind: 'illness' }],
+        ['+ Condition', { kind: 'condition' }],
+      ])
+    );
+    const K = L.kind('condition');
+    const conds = L.byKind('condition').sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+    const cur = conds.filter(K.current);
+    const past = conds.filter((r) => !K.current(r));
+    main.append(
+      card(
+        'Conditions',
+        cur.length ? h('div', { class: 'log-list' }, cur.map((r) => row(r))) : !past.length ? empty('None yet', 'Diagnoses you live with, such as diabetes or arthritis.') : null,
+        past.length ? h('details', { class: 'log-past' }, h('summary', { text: `Past (${past.length})` }), h('div', { class: 'log-list' }, past.map((r) => row(r)))) : null
+      )
+    );
+    const ill = newest(['illness']);
+    main.append(card('Illnesses', ill.length ? entryList('illness', ill, { days: false }) : empty('None yet', 'A cold, flu, infection or flare-up.')));
+    const sym = newest(['symptom']);
+    main.append(card('Symptoms', sym.length ? entryList('symptom', sym) : empty('None yet', 'Headaches, dizziness, pain, fatigue.')));
+  }
+  function procedures(main) {
+    main.append(pageHead('Procedures', [['+ Add procedure', { kind: 'procedure' }]]));
+    const all = newest(['procedure']);
+    main.append(card(null, all.length ? entryList('procedures', all, { days: false }) : empty('No procedures yet', 'Surgery, scans, injections and tests.')));
+  }
+  function notes(main) {
+    main.append(pageHead('Notes', [['+ Add note', { kind: 'note' }]]));
+    const all = newest(['note']);
+    main.append(card(null, all.length ? entryList('notes', all) : empty('No notes yet', 'Anything else worth remembering.')));
+  }
+
+  // Readings for Daily: a button per measure in the group, showing what was logged today
+  function readingCard(g, day) {
+    const todays = L.byKind('measure').filter((r) => L.dayOf(r) === day);
+    const tiles = L.METRICS.filter((m) => m.group === g.id && !m.retired).map((m) => {
+      const mine = todays.filter((r) => r.metric === m.k).sort((a, b) => (sortKey(a) < sortKey(b) ? -1 : 1));
+      const last = mine[mine.length - 1];
+      return h(
+        'button',
+        { type: 'button', class: 'shortcut' + (last ? ' done' : ''), onclick: () => openEditor({ kind: 'measure', metric: m.k, unit: m.units[0], _group: g.id }) },
+        h('b', { text: m.label }),
+        h('span', { text: last ? L.readingText(last) + (mine.length > 1 ? ` (${mine.length} today)` : '') : 'Tap to log' })
+      );
+    });
+    return h('section', { class: 'card log-card', id: 'logReadings-' + g.id }, h('h2', { text: g.label }), h('div', { class: 'shortcuts' }, tiles));
+  }
+
+  /* ---------- Daily ---------- */
+  function daily(main) {
     const day = PHP.todayISO();
     if (L.memoryOnly()) main.append(notice('This browser is not letting the Health Log save', 'Entries will be lost when this page closes. Private browsing can cause this.'));
     if (L.readOnly) main.append(notice('Your Health Log is read-only', 'Your subscription has ended. You can still see every entry, use Trends and Insights, make reports and save a backup.'));
@@ -320,7 +462,8 @@
     // Quick logging: the things logged most recently, one tap to start a new entry
     const seen = new Set();
     const quick = [];
-    const shortcuts = L.shortcuts();
+    // Plain readings have their own cards below; the Log card keeps symptoms and readings with a context
+    const shortcuts = L.shortcuts().filter((s) => !(s.tpl && s.tpl.kind === 'measure' && !s.tpl.context));
     shortcuts.forEach((s) => seen.add(s.label.toLowerCase()));
     L.all()
       .filter((r) => ['symptom', 'measure', 'track', 'lab'].includes(r.kind))
@@ -336,8 +479,9 @@
       });
     if (shortcuts.length)
       main.append(
-        card(
-          null,
+        h(
+          'section',
+          { class: 'card log-card', id: 'logQuick' },
           h('h2', { text: 'Log' }),
           h('div', { class: 'shortcuts' }, shortcuts.map((s) => shortcut(s, day)), h('button', { type: 'button', class: 'shortcut other', onclick: openPicker }, h('b', { text: '+ Something else' }), h('span', { text: 'Visits, medicines, labs, notes' }))),
           quick.length ? h('div', {}, h('p', { class: 'log-group-label', text: 'Again' }), h('div', { class: 'chips' }, quick)) : null
@@ -445,6 +589,8 @@
     };
     draw();
     main.append(box);
+
+    ['activity', 'vital', 'measure'].forEach((id) => main.append(readingCard(L.READING_GROUPS.find((g) => g.id === id), day)));
 
     // Today's entries and what is coming up
     const todays = L.all()
@@ -554,7 +700,7 @@
       own.addEventListener('keydown', (e) => e.key === 'Enter' && (e.preventDefault(), addOwn()));
       symBox.replaceChildren(
         h('p', { class: 'log-group-label', text: 'Symptoms to track' }),
-        h('p', { class: 'sub', text: sugg.length ? 'Each one you tick gets its own button on Today: tap it, then tap how bad it is. These fit what you chose; add any others below.' : 'Each one you tick gets its own button on Today: tap it, then tap how bad it is.' }),
+        h('p', { class: 'sub', text: sugg.length ? 'Each one you tick gets its own button on the Daily page: tap it, then tap how bad it is. These fit what you chose; add any others below.' : 'Each one you tick gets its own button on the Daily page: tap it, then tap how bad it is.' }),
         sugg.length ? h('div', { class: 'checklist' }, sugg.map(box)) : null,
         h('details', { class: 'more-symptoms', open: !sugg.length || rest.some(isOn) }, h('summary', { text: sugg.length ? 'More symptoms' : 'Symptoms' }), h('div', { class: 'checklist' }, rest.map(box))),
         h('div', { class: 'own-symptom' }, own, btn('ghost', 'Add', addOwn))
@@ -595,7 +741,7 @@
     main.append(
       card(
         again ? 'What you keep track of' : 'What would you like to keep track of?',
-        h('p', { class: 'sub', text: 'Choose one or more. This puts shortcuts on Today and keeps the daily check-in short. You can change it any time in Settings.' }),
+        h('p', { class: 'sub', text: 'Choose one or more. This puts shortcuts on the Daily page and keeps the daily check-in short. You can change it any time in Settings.' }),
         h('div', { class: 'settings-list focus-list' }, opts),
         symBox,
         h(
@@ -723,8 +869,8 @@
   }
 
   /* ---------- Trends ---------- */
-  const GROUP_ORDER = ['vital', 'measure', 'checkin', 'symptom', 'tracker', 'lab'];
-  const GROUP_TITLES = { vital: 'Vitals', measure: 'Measurements', checkin: 'Daily check-in', symptom: 'Symptoms', tracker: 'Custom trackers', lab: 'Lab results' };
+  const GROUP_ORDER = ['vital', 'measure', 'activity', 'checkin', 'symptom', 'tracker', 'lab'];
+  const GROUP_TITLES = { vital: 'Vitals', measure: 'Body measurements', activity: 'Activity', checkin: 'Daily check-in', symptom: 'Symptoms', tracker: 'Custom trackers', lab: 'Lab results' };
   function trends(main) {
     main.append(rangeRow());
     const c = ctx();
@@ -1109,13 +1255,13 @@
         items: [
           {
             label: 'What You Keep Track Of',
-            text: () => (L.chosen().length || L.prefs().symptoms.length ? 'Now: ' + L.chosen().map((f) => f.label).concat(L.prefs().symptoms).join(', ') + '.' : 'Now: everything, with no focus chosen.') + ' Your focus and symptoms decide the shortcuts on Today and the questions in the daily check-in.',
+            text: () => (L.chosen().length || L.prefs().symptoms.length ? 'Now: ' + L.chosen().map((f) => f.label).concat(L.prefs().symptoms).join(', ') + '.' : 'Now: everything, with no focus chosen.') + ' Your focus and symptoms decide the shortcuts on the Daily page and the questions in the daily check-in.',
             actions: [{ label: 'Change', run: () => (close(), L.setupAgain()) }],
           },
           {
             label: 'Simple View',
             value: () => (L.prefs().simple ? 'On' : 'Off'),
-            text: 'Shows just Today, Trends and Insights, with History, Things I Track and Timeline under More. Turn it off to put all six on the tab bar.',
+            text: 'Shows just Log, Trends and Insights, with History, Things I Track and Timeline under More. Turn it off to put all six on the tab bar.',
             toggle: { label: 'Simple view', on: () => L.prefs().simple, set: (on) => L.setPrefs({ simple: on }) },
           },
         ],

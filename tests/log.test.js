@@ -73,9 +73,9 @@ const clickText = (p, sel, text) =>
   await page.waitForSelector('#logView:not([hidden]) .log-tab');
   await wait(200);
   const tabs = await page.$$eval('.log-tab', (b) => b.map((x) => x.textContent));
-  ok(tabs.join() === 'Today,Trends,Insights,More', 'the simple view has three tabs and More: ' + tabs.join(', '));
+  ok(tabs.join() === 'Log,Trends,Insights,More', 'the simple view has three tabs and More: ' + tabs.join(', '));
   ok((await page.evaluate(() => PHP.log.prefs().symptoms.join())) === 'Headache,Migraine,Dizziness,Joint pain,Back pain,Stiffness,Jaw pain' && (await page.evaluate(() => PHP.log.byKind('tracker').length)) === 0, 'the chosen symptoms are saved, and no trackers are made');
-  const sc = await page.$$eval('#logMain .shortcut b', (b) => b.map((x) => x.textContent));
+  const sc = await page.$$eval('#logQuick .shortcut b', (b) => b.map((x) => x.textContent));
   ok(sc.join() === 'Headache,Migraine,Dizziness,Joint pain,Back pain,Stiffness,Jaw pain,+ Something else', 'Today has a button per symptom: ' + sc.join(', '));
   ok(await page.evaluate(() => [...document.querySelectorAll('#logMain .chip')].some((c) => c.textContent === 'Daily check-in')), 'and a reminder that the check-in isn’t done yet');
   ok((await page.$$('#logCheckin input, #logCheckin textarea')).length === 0, 'the check-in starts closed, its questions hidden');
@@ -122,8 +122,8 @@ const clickText = (p, sel, text) =>
   await clickText(page, '#logMain .setting b', 'Show all tabs');
   await wait(300);
   const all = await page.$$eval('.log-tab', (b) => b.map((x) => x.textContent));
-  ok(all.join() === 'Today,History,Things I track,Trends,Timeline,Insights', 'Show all tabs: ' + all.join(', '));
-  await clickText(page, '.log-tab', 'Today');
+  ok(all.join() === 'Log,History,Things I track,Trends,Timeline,Insights', 'Show all tabs: ' + all.join(', '));
+  await clickText(page, '.log-tab', 'Log');
   await wait(100);
 
   // Log a symptom through the picker
@@ -155,7 +155,7 @@ const clickText = (p, sel, text) =>
 
   // A blood pressure reading: picking the measurement brings its own boxes and units
   await clickText(page, '#logMain .shortcut.other b', '+ Something else');
-  await clickText(page, '.log-dialog .setting b', 'Vitals or measurement');
+  await clickText(page, '.log-dialog .setting b', 'Vitals');
   await page.select('.log-dialog select', 'bp');
   await wait(100);
   const bpLabels = await page.$$eval('.log-dialog .f:not([hidden]) > label', (l) => l.map((x) => x.textContent));
@@ -216,6 +216,51 @@ const clickText = (p, sel, text) =>
   ok(recs.find((r) => r.kind === 'checkin').sleepHours === '7.5', 'hours slept saved');
   ok((await page.$$eval('#logCheckin .checkin-pill', (p) => p.map((x) => x.textContent).join())) === 'Mood 7,Stress 4,Slept 7.5 h', 'the closed check-in shows the answers');
   await page.screenshot({ path: OUT + '/log-1d-checkin-done.png' });
+
+  // The Log tab's sidebar: Daily, then a page for each kind of event
+  const side = await page.$$eval('#logMain .log-side .nav-link > span:first-child', (b) => b.map((x) => x.textContent));
+  ok(side.join() === 'Daily,Appointments,Lab results,Conditions and symptoms,Procedures,Notes', 'the Log tab has a sidebar of pages: ' + side.join(', '));
+  ok((await page.$eval('#logMain .log-side .active', (e) => e.dataset.page)) === 'daily', 'Daily is open');
+  const cardsOrder = await page.$$eval('#logMain .log-page > .card h2', (h) => h.map((x) => x.textContent));
+  ok(cardsOrder.indexOf("Today's check-in") > cardsOrder.indexOf('Log') && cardsOrder.indexOf('Activity') === cardsOrder.indexOf("Today's check-in") + 1 && cardsOrder.indexOf('Vitals') === cardsOrder.indexOf('Activity') + 1 && cardsOrder.indexOf('Body measurements') === cardsOrder.indexOf('Vitals') + 1, 'Daily: Log, check-in, Activity, Vitals, Body measurements: ' + cardsOrder.join(', '));
+  const vit = await page.$$eval('#logReadings-vital .shortcut b', (b) => b.map((x) => x.textContent));
+  ok(vit.join() === 'Blood pressure,Pulse,Temperature,Oxygen level (SpO₂),Blood sugar,Breathing rate,Peak flow', 'Vitals: ' + vit.join(', '));
+  const bod = await page.$$eval('#logReadings-measure .shortcut b', (b) => b.map((x) => x.textContent));
+  ok(bod.join() === 'Weight,Body fat,BMI', 'Body measurements: ' + bod.join(', '));
+  ok((await page.$$eval('#logReadings-activity .shortcut b', (b) => b.map((x) => x.textContent))).join() === 'Steps,Exercise', 'Activity: steps and exercise');
+  ok(await page.evaluate(() => [...document.querySelectorAll('#logReadings-vital .shortcut')].some((t) => t.textContent === 'Blood pressure142/91 mmHg')), 'the blood pressure button shows today’s reading');
+  // A body measurement: its own title and only its own choices
+  await clickText(page, '#logReadings-measure .shortcut b', 'Weight');
+  await wait(100);
+  ok((await page.$eval('#logDlgTitle', (e) => e.textContent)) === 'Body measurement', 'a weight opens as a body measurement');
+  const bopts = (await page.$$eval('.log-dialog select', (s) => [...s[0].options].map((x) => x.textContent).filter(Boolean))).join();
+  ok(bopts === 'Choose,Weight,Body fat,BMI,Something else', 'it offers only body measurements: ' + bopts);
+  await page.keyboard.press('Escape');
+  await wait(100);
+  await clickText(page, '#logMain .shortcut.other b', '+ Something else');
+  const pick = await page.$$eval('.log-dialog .setting b', (b) => b.map((x) => x.textContent));
+  ok(pick.includes('Vitals') && pick.includes('Body measurements') && pick.includes('Activity') && !pick.includes('Vitals or measurement'), 'the full list offers Vitals, Body measurements and Activity');
+  await page.keyboard.press('Escape');
+  await wait(100);
+  // Pages
+  await clickText(page, '#logMain .log-side .nav-link span', 'Appointments');
+  await wait(100);
+  ok((await page.$eval('#logMain .log-page h2', (e) => e.textContent)) === 'Appointments' && (await page.evaluate(() => JSON.parse(localStorage.getItem('php.meta.v1')).logPage)) === 'appointments', 'Appointments opens its own page, remembered');
+  await clickText(page, '#logMain .log-page button', '+ Add appointment');
+  await wait(100);
+  ok((await page.$eval('#logDlgTitle', (e) => e.textContent)) === 'Appointment', '+ Add appointment opens an appointment');
+  await page.type('.log-dialog input[type=text]', 'Dr. Patel');
+  await clickText(page, '.log-dialog button', 'Save');
+  await wait(300);
+  ok(await page.evaluate(() => [...document.querySelectorAll('#logMain .log-page .log-row .t')].some((t) => t.textContent === 'Dr. Patel')), 'it is listed on the page');
+  ok((await page.$eval('#logMain .log-side [data-page=appointments] .count', (e) => e.textContent)) === '1', 'the sidebar counts it');
+  await clickText(page, '#logMain .log-side .nav-link span', 'Conditions and symptoms');
+  await wait(100);
+  ok((await page.$$eval('#logMain .log-page > .card h2', (h) => h.map((x) => x.textContent))).join() === 'Conditions and symptoms,Conditions,Illnesses,Symptoms', 'Conditions and symptoms lists all three');
+  ok(await page.evaluate(() => [...document.querySelectorAll('#logMain .log-page .log-row .t')].some((t) => t.textContent === 'Headache')), 'symptoms are listed there');
+  await page.screenshot({ path: OUT + '/log-1e-conditions.png' });
+  await clickText(page, '#logMain .log-side .nav-link span', 'Daily');
+  await wait(100);
 
   // Edit, delete, undo
   await page.evaluate(() => [...document.querySelectorAll('#logMain .log-row-main')].find((b) => b.textContent.startsWith('Headache')).click());
@@ -326,7 +371,7 @@ const clickText = (p, sel, text) =>
   });
   await page.reload({ waitUntil: 'load' });
   await page.waitForSelector('#logView:not([hidden]) .log-tab');
-  await clickText(page, '.log-tab', 'Today');
+  await clickText(page, '.log-tab', 'Log');
   await wait(200);
   ok(await page.evaluate(() => [...document.querySelectorAll('.notice b')].some((b) => b.textContent === 'Bring in your earlier logs')), 'offers to bring in the old appointment, vitals and supplement entries');
   await clickText(page, '.notice button', 'Bring them in');
@@ -393,7 +438,7 @@ const clickText = (p, sel, text) =>
     return { pages: doc.getNumberOfPages(), text, b64: doc.output('datauristring').split(',')[1] };
   });
   fs.writeFileSync(OUT + '/log-report.pdf', Buffer.from(pdf.b64, 'base64'));
-  ok(['(Medications and supplements)', '(Vitals and measurements)', '(Lab results)', '(Symptoms)', '(Patterns found in the log)'].every((s) => pdf.text.includes(s)), `report has its sections (${pdf.pages} pages)`);
+  ok(['(Medications and supplements)', '(Vitals, measurements and activity)', '(Lab results)', '(Symptoms)', '(Patterns found in the log)'].every((s) => pdf.text.includes(s)), `report has its sections (${pdf.pages} pages)`);
   const csv = await page.evaluate(() => PHP.log.report.csv(PHP.log.all()));
   ok(csv.split('\r\n')[0].startsWith('Date,Time,Type,What') && csv.split('\r\n').length > 1000, 'spreadsheet has a row per entry');
 
@@ -416,7 +461,7 @@ const clickText = (p, sel, text) =>
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   ok(!overflow, 'no sideways scrolling on a phone');
   await page.screenshot({ path: OUT + '/log-7-phone-trends.png', fullPage: false });
-  await clickText(page, '.log-tab', 'Today');
+  await clickText(page, '.log-tab', 'Log');
   await wait(200);
   await page.screenshot({ path: OUT + '/log-8-phone-today.png', fullPage: true });
   await clickText(page, '.log-tab', 'Insights');

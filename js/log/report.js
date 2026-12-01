@@ -99,7 +99,7 @@
     }
 
     // Readings: a summary table, then a small chart for the busiest ones
-    const readings = AN.seriesList(c).filter((s) => ['vital', 'measure'].includes(s.group));
+    const readings = AN.seriesList(c).filter((s) => ['vital', 'measure', 'activity'].includes(s.group));
     const rows = [];
     const charts = [];
     readings.forEach((s) => {
@@ -110,7 +110,7 @@
       if (tr.n >= 5 && charts.length < 4 && s.id !== 'm:bp2') charts.push({ s, tr });
     });
     if (rows.length) {
-      heading('Vitals and measurements');
+      heading('Vitals, measurements and activity');
       table(['Measure', 'Readings', 'Average', 'Lowest', 'Highest', 'Latest', 'Outside typical range'], rows, { 0: { cellWidth: 120 } });
       charts.forEach(({ s, tr }) => {
         ensure(110);
@@ -185,7 +185,7 @@
         visits.map((r) => {
           const K = L.kind(r.kind);
           const outcomes = r.kind === 'appointment' ? K.fields.find((x) => x.k === 'outcomes').items.filter((it) => r[it.k]).map((it) => it.label + (r[it.k + 'Note'] ? ` (${r[it.k + 'Note']})` : '')) : [];
-          return [PHP.fmtDate(L.dayOf(r)), `${K.label}: ${K.title(r)}`, [r.reason, r.result, r.kind === 'illness' && K.sub(r), outcomes.join(', '), r.notes].filter(Boolean).join('\n')];
+          return [PHP.fmtDate(L.dayOf(r)), `${L.kindLabel(r)}: ${K.title(r)}`, [r.reason, r.result, r.kind === 'illness' && K.sub(r), outcomes.join(', '), r.notes].filter(Boolean).join('\n')];
         }),
         { 0: { cellWidth: 80 } }
       );
@@ -286,7 +286,7 @@
           return;
         }
         const unit = r.kind === 'measure' ? (r.metric === 'Other' ? r.unitOther : r.unit || ((L.metric(r.metric) || {}).units || [''])[0]) : r.kind === 'lab' ? r.unit : r.kind === 'track' ? (L.get(r.item) || {}).unit : '';
-        rows.push([d || '', r.atPart || t || '', K.label, K.title(r), r.value || '', r.value2 || '', unit || '', r.severity || '', K.sub(r), r.notes || r.text || '']);
+        rows.push([d || '', r.atPart || t || '', L.kindLabel(r), K.title(r), r.value || '', r.value2 || '', unit || '', r.severity || '', K.sub(r), r.notes || r.text || '']);
       });
     return rows.map((r) => r.map(esc).join(',')).join('\r\n');
   };

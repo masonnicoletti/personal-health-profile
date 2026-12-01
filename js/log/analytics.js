@@ -468,7 +468,7 @@
   const lower = (s) => s.label.charAt(0).toLowerCase() + s.label.slice(1);
   const lagPhrase = (lag) => (lag === 0 ? 'the same day' : lag === 1 ? 'the next day' : `${lag} days later`);
   const chance = (p) => (p < 0.05 ? 'A difference this size is unlikely to be chance alone.' : 'A difference this size could easily be chance.');
-  const nameOf = (s) => (s.group === 'checkin' || s.group === 'vital' || s.group === 'measure' || s.group === 'lab' ? lower(s) : s.label);
+  const nameOf = (s) => (s.group === 'checkin' || s.group === 'vital' || s.group === 'measure' || s.group === 'activity' || s.group === 'lab' ? lower(s) : s.label);
   AN.CAVEAT = 'These show things that happen together, not what causes what. Talk with your doctor before changing a treatment.';
 
   /* ---------- Comparisons ---------- */
