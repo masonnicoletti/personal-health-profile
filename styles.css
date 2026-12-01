@@ -1081,3 +1081,85 @@ button.set-row:focus-visible { outline: none; box-shadow: inset var(--focus); }
 @media (max-width: 640px) {
   .set-actions .btn { flex: 1 1 100%; }
 }
+
+/* Health Log: sliders (check-in questions and hours slept) */
+.slider-f { gap: 6px; }
+.slider-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.slider-f .lbl { font-size: 1.05rem; font-weight: 600; }
+.slider-out { font-size: 2rem; font-weight: 700; line-height: 1; color: var(--accent); min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.slider-out small { font-size: 0.95rem; font-weight: 600; color: var(--sub); }
+.slider-f.unset .slider-out { color: var(--border-strong); }
+.slider-box { max-width: 560px; }
+.slider-f input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.slider-f input[type="range"]::-webkit-slider-runnable-track {
+  height: 12px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--accent) var(--p, 0%), var(--border) var(--p, 0%));
+}
+.slider-f input[type="range"]::-moz-range-track { height: 12px; border-radius: 999px; background: var(--border); }
+.slider-f input[type="range"]::-moz-range-progress { height: 12px; border-radius: 999px; background: var(--accent); }
+.slider-f input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 32px;
+  height: 32px;
+  margin-top: -10px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid var(--accent);
+  box-shadow: 0 2px 8px rgba(18, 48, 90, 0.25);
+}
+.slider-f input[type="range"]::-moz-range-thumb { width: 26px; height: 26px; border-radius: 50%; background: #fff; border: 3px solid var(--accent); box-shadow: 0 2px 8px rgba(18, 48, 90, 0.25); }
+.slider-f.unset input[type="range"]::-webkit-slider-thumb { opacity: 0; }
+.slider-f.unset input[type="range"]::-moz-range-thumb { opacity: 0; }
+.slider-f.unset input[type="range"]::-moz-range-progress { background: transparent; }
+.slider-f input[type="range"]:focus-visible { outline: none; }
+.slider-f input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: var(--focus); }
+.slider-f input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: var(--focus); }
+.slider-ticks { display: flex; justify-content: space-between; padding: 0 16px; color: var(--sub); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+.slider-ticks span { width: 0; display: flex; justify-content: center; }
+.slider-ends { max-width: 560px; }
+.slider-clear { align-self: flex-start; font: inherit; font-size: 0.85rem; color: var(--sub); background: none; border: 0; padding: 4px 0; cursor: pointer; text-decoration: underline; }
+.slider-clear:hover { color: var(--accent); }
+
+/* Health Log: Today's check-in, closed to one button, opened as one question at a time */
+.checkin-sum { display: flex; flex-wrap: wrap; gap: 8px; }
+.checkin-pill { padding: 6px 12px; border-radius: 999px; background: var(--accent-soft, #e3f1f8); color: var(--text); font-size: 0.88rem; font-weight: 600; }
+.checkin .btn.big { align-self: flex-start; }
+.checkin.done .log-card-head h2::after { content: "✓"; display: inline-grid; place-items: center; width: 1.4em; height: 1.4em; margin-left: 10px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 0.8em; vertical-align: 0.1em; }
+.checkin-progress { display: flex; gap: 6px; }
+.checkin-progress span { flex: 1; height: 6px; border-radius: 999px; background: var(--border); transition: background 0.3s; }
+.checkin-progress .past, .checkin-progress .now { background: var(--accent); }
+.checkin-progress .now { opacity: 0.55; }
+.checkin-step { min-height: 150px; }
+.checkin-nav { display: flex; justify-content: space-between; gap: 12px; }
+.checkin-nav .btn { min-width: 110px; }
+@media (prefers-reduced-motion: no-preference) {
+  .slider-out.bump { animation: slider-bump 0.25s ease-out; }
+  .checkin.open { animation: checkin-open 0.3s ease-out; }
+  .checkin-step.in-next { animation: checkin-in-next 0.3s ease-out; }
+  .checkin-step.in-back { animation: checkin-in-back 0.3s ease-out; }
+  .checkin-sum.cheer .checkin-pill { animation: checkin-pop 0.45s cubic-bezier(0.3, 1.6, 0.5, 1) backwards; }
+  .checkin-sum.cheer .checkin-pill:nth-child(2) { animation-delay: 0.06s; }
+  .checkin-sum.cheer .checkin-pill:nth-child(3) { animation-delay: 0.12s; }
+  .checkin-sum.cheer .checkin-pill:nth-child(4) { animation-delay: 0.18s; }
+  .checkin-sum.cheer .checkin-pill:nth-child(5) { animation-delay: 0.24s; }
+  .checkin-sum.cheer .checkin-pill:nth-child(6) { animation-delay: 0.3s; }
+  .checkin.done .checkin-sum.cheer ~ * { animation: checkin-pop 0.45s 0.3s backwards; }
+}
+@keyframes slider-bump { 40% { transform: scale(1.25); } }
+@keyframes checkin-open { from { transform: scale(0.98); opacity: 0.6; } }
+@keyframes checkin-in-next { from { transform: translateX(24px); opacity: 0; } }
+@keyframes checkin-in-back { from { transform: translateX(-24px); opacity: 0; } }
+@keyframes checkin-pop { from { transform: scale(0.6); opacity: 0; } }
+.checkin-step .slider-f, .checkin-step .slider-box, .checkin-step .slider-ends { max-width: 560px; }
+.slider-f input[type="range"], .slider-f input[type="range"]:focus { border: 0; padding: 0; box-shadow: none; background: transparent; }
+.checkin.open .checkin-progress, .checkin.open .checkin-nav { max-width: 560px; }

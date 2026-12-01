@@ -32,6 +32,7 @@
   let tab = TABS.some(([id]) => id === getMeta().logTab) || getMeta().logTab === 'more' ? getMeta().logTab : 'today';
   let rangeDays = [30, 90, 365, 0].includes(getMeta().logRange) ? getMeta().logRange : 90;
   let started = false;
+  const checkin = { day: '', open: false, step: 0 }; // Today's check-in: open or closed, and which question; on screen only
   let quiet = false; // set while this screen saves its own typing, so it isn't redrawn under the cursor
   let ctxCache = null;
   const ctx = () => ctxCache || (ctxCache = AN.build(L.all()));
@@ -302,7 +303,18 @@
     const existingCheckin = L.byKind('checkin').find((r) => L.dayOf(r) === day);
     const prompts = L.notYetToday().map((d) => h('button', { type: 'button', class: 'chip', text: d.label, onclick: () => openEditor({ ...d.tpl }) }));
     if (chosen.length && !(existingCheckin && L.checkinKeys().some((k) => PHP.isFilled(existingCheckin[k]))))
-      prompts.push(h('button', { type: 'button', class: 'chip', text: 'Daily check-in', onclick: () => document.getElementById('logCheckin').scrollIntoView({ behavior: 'smooth', block: 'start' }) }));
+      prompts.push(
+        h('button', {
+          type: 'button',
+          class: 'chip',
+          text: 'Daily check-in',
+          onclick: () => {
+            const b = document.getElementById('logCheckin');
+            if (!checkin.open) b.querySelector('.btn')?.click();
+            b.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          },
+        })
+      );
     if (prompts.length) main.append(card(null, h('h2', { text: 'Not yet today' }), h('div', { class: 'chips' }, prompts)));
 
     // Quick logging: the things logged most recently, one tap to start a new entry
@@ -340,15 +352,20 @@
         )
       );
 
-    // Daily check-in, saved as you tap
+    // Daily check-in: a closed card with one button. Opened, it asks one question at a time, saving as you go.
     const existing = L.byKind('checkin').find((r) => L.dayOf(r) === day);
     const obj = existing ? JSON.parse(JSON.stringify(existing)) : { kind: 'checkin', at: day };
-    // Only the questions the chosen focuses ask (all of them with no focus)
+    // Only the questions the chosen focuses ask (all of them with no focus); "Where it hurts" goes with Pain
     const keys = L.checkinKeys();
-    const fields = L.kind('checkin').fields.filter((f) => keys.includes(f.k) || f.k === 'notes' || (f.k === 'painWhere' && keys.includes('pain')));
+    const all = L.kind('checkin').fields;
+    const fieldOf = (k) => all.find((f) => f.k === k);
+    const steps = keys.map((k) => (k === 'pain' ? [fieldOf('pain'), fieldOf('painWhere')] : [fieldOf(k)])).concat([[fieldOf('notes')]]);
+    const fields = steps.flat();
+    if (checkin.day !== day) Object.assign(checkin, { day, open: false, step: 0 });
     let timer;
     const status = h('span', { class: 'sub log-saved', 'aria-live': 'polite' });
     const store = async () => {
+      clearTimeout(timer);
       if (!obj.id && !fields.some((f) => PHP.fieldFilled(f, obj))) return;
       quiet = true;
       const p = L.save(obj, { undoable: false });
@@ -357,19 +374,77 @@
       obj.id = saved.id;
       status.textContent = 'Saved';
     };
-    main.append(
-      h(
-        'section',
-        { class: 'card log-card', id: 'logCheckin' },
-        h('div', { class: 'log-card-head' }, h('h2', { text: "Today's check-in" }), status),
-        h('p', { class: 'sub', text: 'Tap a number for each. Skip any you like. A few seconds a day is what lets Insights find patterns.' }),
-        A.fieldGrid(fields, obj, () => {
-          status.textContent = '';
-          clearTimeout(timer);
-          timer = setTimeout(store, 500);
-        })
-      )
-    );
+    const changed = () => {
+      status.textContent = '';
+      clearTimeout(timer);
+      timer = setTimeout(store, 500);
+    };
+    const box = h('section', { class: 'card log-card checkin', id: 'logCheckin' });
+    const fmt = (c) => `${c.short} ${obj[c.k]}${c.unit ? ' ' + c.unit : ''}`;
+    const draw = (opts = {}) => {
+      const head = h('div', { class: 'log-card-head' }, h('h2', { text: "Today's check-in" }), status);
+      box.classList.toggle('open', checkin.open);
+      if (!checkin.open) {
+        const answered = L.CHECKIN.filter((c) => keys.includes(c.k) && PHP.isFilled(obj[c.k]));
+        const done = answered.length === keys.length;
+        box.classList.toggle('done', done);
+        box.replaceChildren(
+          head,
+          ...(answered.length ? [h('div', { class: 'checkin-sum' + (opts.cheer ? ' cheer' : '') }, answered.map((c) => h('span', { class: 'checkin-pill', text: fmt(c) })))] : []),
+          btn(done ? 'ghost' : 'primary big', done ? 'Edit check-in' : 'Complete check-in', () => {
+            checkin.open = true;
+            checkin.step = done ? 0 : Math.max(0, steps.findIndex((st) => !PHP.fieldFilled(st[0], obj)));
+            draw({ dir: 1 });
+            box.querySelector('input, textarea')?.focus({ preventScroll: true });
+          })
+        );
+        return;
+      }
+      const i = Math.min(checkin.step, steps.length - 1);
+      const last = i === steps.length - 1;
+      const go = (d) => {
+        checkin.step = i + d;
+        draw({ dir: d });
+        box.querySelector('input, textarea')?.focus({ preventScroll: true });
+      };
+      const next = btn('primary', '', () => {
+        if (!last) return go(1);
+        store();
+        checkin.open = false;
+        draw({ cheer: true });
+      });
+      const label = () => (next.textContent = last ? 'Done' : PHP.fieldFilled(steps[i][0], obj) ? 'Next' : 'Skip');
+      label();
+      const progress = h(
+        'div',
+        { class: 'checkin-progress', role: 'progressbar', 'aria-valuemin': 1, 'aria-valuemax': steps.length, 'aria-valuenow': i + 1, 'aria-label': 'Question' },
+        steps.map((st, n) => h('span', { class: n < i ? 'past' : n === i ? 'now' : '' }))
+      );
+      box.replaceChildren(
+        head,
+        progress,
+        h(
+          'div',
+          { class: 'checkin-step' + (opts.dir ? (opts.dir > 0 ? ' in-next' : ' in-back') : '') },
+          A.fieldGrid(steps[i], obj, () => {
+            changed();
+            label();
+          })
+        ),
+        h(
+          'div',
+          { class: 'checkin-nav' },
+          i > 0 ? btn('ghost', 'Back', () => go(-1)) : btn('ghost', 'Close', () => {
+            store();
+            checkin.open = false;
+            draw();
+          }),
+          next
+        )
+      );
+    };
+    draw();
+    main.append(box);
 
     // Today's entries and what is coming up
     const todays = L.all()

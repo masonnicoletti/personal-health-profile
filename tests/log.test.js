@@ -78,8 +78,26 @@ const clickText = (p, sel, text) =>
   const sc = await page.$$eval('#logMain .shortcut b', (b) => b.map((x) => x.textContent));
   ok(sc.join() === 'Headache,Migraine,Dizziness,Joint pain,Back pain,Stiffness,Jaw pain,+ Something else', 'Today has a button per symptom: ' + sc.join(', '));
   ok(await page.evaluate(() => [...document.querySelectorAll('#logMain .chip')].some((c) => c.textContent === 'Daily check-in')), 'and a reminder that the check-in isn’t done yet');
-  const qs = await page.$$eval('#logCheckin .f:not([hidden]) > .lbl, #logCheckin .f:not([hidden]) > label', (l) => l.map((x) => x.textContent));
-  ok(qs.join() === 'Mood,Stress,Pain,Hours slept last night,Sleep quality,Notes', 'the check-in asks only what the focus needs: ' + qs.join(', '));
+  ok((await page.$$('#logCheckin input, #logCheckin textarea')).length === 0, 'the check-in starts closed, its questions hidden');
+  await clickText(page, '#logCheckin button', 'Complete check-in');
+  await wait(100);
+  const qs = [];
+  for (let n = 0; n < 8; n++) {
+    qs.push(await page.$$eval('#logCheckin .f:not([hidden]) .lbl, #logCheckin .f:not([hidden]) > label', (l) => l.map((x) => x.textContent).join('+')));
+    const next = await page.$$eval('#logCheckin .checkin-nav .btn', (b) => b[b.length - 1].textContent);
+    if (next === 'Done') break;
+    await clickText(page, '#logCheckin .checkin-nav button', next);
+    await wait(50);
+  }
+  ok(qs.join() === 'Mood,Stress,Pain,Hours slept last night,Sleep quality,Notes', 'the check-in asks one question at a time, only what the focus needs: ' + qs.join(', '));
+  await clickText(page, '#logCheckin .checkin-nav button', 'Back');
+  await wait(50);
+  ok((await page.$eval('#logCheckin .lbl', (e) => e.textContent)) === 'Sleep quality', 'Back goes to the previous question');
+  await clickText(page, '#logCheckin .checkin-nav button', 'Skip');
+  await wait(50);
+  await clickText(page, '#logCheckin .checkin-nav button', 'Done');
+  await wait(100);
+  ok(await page.$eval('#logCheckin', (e) => !e.classList.contains('open') && !e.querySelector('input')), 'Done closes the check-in again');
   // Two taps: the symptom, then how bad
   await clickText(page, '#logMain .shortcut b', 'Headache');
   await wait(100);
@@ -159,14 +177,45 @@ const clickText = (p, sel, text) =>
   ok(bp && bp.metric === 'bp' && bp.value === '142' && bp.value2 === '91' && bp.unit === 'mmHg', 'blood pressure saved with its unit: ' + JSON.stringify(bp));
 
   // Daily check-in saves as you tap, without redrawing under you
-  await page.evaluate(() => [...document.querySelectorAll('#logMain .rating')][0].querySelectorAll('.rate')[7].click());
+  const slide = (v) =>
+    page.evaluate((v) => {
+      const r = document.querySelector('#logCheckin input[type=range]');
+      r.value = v;
+      r.dispatchEvent(new Event('input', { bubbles: true }));
+    }, v);
+  await clickText(page, '#logCheckin button', 'Complete check-in');
+  await wait(100);
+  ok((await page.$eval('#logCheckin .slider-out', (e) => e.textContent)) === '–', 'a question starts unanswered');
+  await slide('7');
   await wait(800);
   recs = await page.evaluate(() => PHP.log.all());
   ok(recs.some((r) => r.kind === 'checkin' && r.mood === '7'), 'check-in saved after a tap');
-  await page.evaluate(() => [...document.querySelectorAll('#logMain .rating')][1].querySelectorAll('.rate')[4].click());
+  ok((await page.$eval('#logCheckin .slider-out', (e) => e.textContent)) === '7' && (await page.$eval('#logCheckin .checkin-nav .btn:last-child', (e) => e.textContent)) === 'Next', 'the slider shows its number, and Skip becomes Next');
+  await clickText(page, '#logCheckin .checkin-nav button', 'Next');
+  await wait(50);
+  await slide('4');
   await wait(800);
   recs = await page.evaluate(() => PHP.log.all());
-  ok(recs.filter((r) => r.kind === 'checkin').length === 1 && recs.find((r) => r.kind === 'checkin').stress === '4', 'a second tap updates the same check-in');
+  ok(recs.filter((r) => r.kind === 'checkin').length === 1 && recs.find((r) => r.kind === 'checkin').stress === '4', 'a second answer updates the same check-in');
+  ok(await page.$eval('#logCheckin', (e) => e.classList.contains('open')), 'saving does not close the check-in under you');
+  await clickText(page, '#logCheckin .checkin-nav button', 'Next');
+  await wait(50);
+  await clickText(page, '#logCheckin .checkin-nav button', 'Skip');
+  await wait(50);
+  await slide('7.5');
+  await wait(50);
+  ok((await page.$eval('#logCheckin .slider-out', (e) => e.textContent)) === '7.5 h', 'hours slept is a meter in half hours');
+  await page.screenshot({ path: OUT + '/log-1c-checkin.png' });
+  await clickText(page, '#logCheckin .checkin-nav button', 'Next');
+  await wait(50);
+  await clickText(page, '#logCheckin .checkin-nav button', 'Skip');
+  await wait(50);
+  await clickText(page, '#logCheckin .checkin-nav button', 'Done');
+  await wait(300);
+  recs = await page.evaluate(() => PHP.log.all());
+  ok(recs.find((r) => r.kind === 'checkin').sleepHours === '7.5', 'hours slept saved');
+  ok((await page.$$eval('#logCheckin .checkin-pill', (p) => p.map((x) => x.textContent).join())) === 'Mood 7,Stress 4,Slept 7.5 h', 'the closed check-in shows the answers');
+  await page.screenshot({ path: OUT + '/log-1d-checkin-done.png' });
 
   // Edit, delete, undo
   await page.evaluate(() => [...document.querySelectorAll('#logMain .log-row-main')].find((b) => b.textContent.startsWith('Headache')).click());
