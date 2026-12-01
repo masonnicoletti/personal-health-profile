@@ -373,8 +373,42 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await (await page.$('#sec-providers')).screenshot({ path: OUT + '/v4-providers.png' });
   await page.evaluate(() => [...document.querySelectorAll('#sec-meds .entry')].find((e) => e.innerText.startsWith('Acetaminophen')).querySelector('.edit').click());
   await (await page.$('#sec-meds')).screenshot({ path: OUT + '/v7-meds-edit.png' });
-  const pharmacies = await page.$$eval('#sec-meds .entry.editing datalist option', (os) => os.map((o) => o.value));
-  ok(pharmacies.includes('Main Street Pharmacy'), 'medication Pharmacy box suggests pharmacies from Providers');
+  // Boxes that name a provider or a place are dropdowns of Providers, with Other to type one
+  const selOf = (label) =>
+    page.evaluate((label) => {
+      const l = [...document.querySelectorAll('#sec-meds .entry.editing label')].find((x) => x.textContent === label);
+      const el = l && document.getElementById(l.htmlFor);
+      return el && el.tagName === 'SELECT' ? { value: el.value, opts: [...el.options].map((o) => o.text) } : null;
+    }, label);
+  const pharm = await selOf('Pharmacy');
+  ok(pharm && pharm.opts.includes('Main Street Pharmacy') && pharm.opts[pharm.opts.length - 1] === 'Other', 'medication Pharmacy is a dropdown of pharmacies from Providers');
+  const pres = await selOf('Prescribed by');
+  const provNames = await page.evaluate(() => PHP.providerChoices());
+  ok(pres && provNames.length > 1 && provNames.every((n) => pres.opts.includes(n)) && pres.opts[0] === 'Choose' && pres.opts[pres.opts.length - 1] === 'Other', 'Prescribed by is a dropdown of providers: ' + (pres && pres.opts.join(', ')));
+  const pick = (label, v) =>
+    page.evaluate(
+      (label, v) => {
+        const l = [...document.querySelectorAll('#sec-meds .entry.editing label')].find((x) => x.textContent === label);
+        const el = document.getElementById(l.htmlFor);
+        el.value = [...el.options].find((o) => o.text === v).value;
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      },
+      label,
+      v
+    );
+  const acet = () => page.evaluate(() => PHP._debug.state.data.meds.lists.main.find((m) => m.name.startsWith('Acetaminophen')));
+  await pick('Prescribed by', provNames[1]);
+  ok((await acet()).prescriber === provNames[1], 'picking a provider stores their name');
+  await pick('Prescribed by', 'Other');
+  await page.type('#sec-meds .entry.editing .other-input:not([hidden])', 'Dr. Someone New');
+  ok((await acet()).prescriber === 'Dr. Someone New' && !(await acet()).prescriberOther, 'Other stores the typed name in the same place');
+  await page.click('#sec-meds .entry.editing .btn.primary');
+  await page.evaluate(() => [...document.querySelectorAll('#sec-meds .entry')].find((e) => e.innerText.startsWith('Acetaminophen')).querySelector('.edit').click());
+  ok((await selOf('Prescribed by')).value === 'Dr. Someone New', 'a typed name shows as its own choice next time');
+  const sOpts = await page.evaluate(() => PHP.SECTIONS.find((s) => s.id === 'surgeries').list.fields.find((f) => f.k === 'where').choices());
+  const iOpts = await page.evaluate(() => PHP.SECTIONS.find((s) => s.id === 'immunizations').list.fields.find((f) => f.k === 'location').choices());
+  ok(provNames.every((n) => sOpts.includes(n)) && sOpts.length > provNames.length, 'Surgeries offers providers and their offices');
+  ok(iOpts.includes('Main Street Pharmacy') && iOpts.length > 1, 'Immunizations offers offices and pharmacies: ' + iOpts.join(', '));
   await page.click('#sec-meds .entry.editing .btn.primary');
   await (await page.$('#sec-reproductive')).screenshot({ path: OUT + '/v7-reproductive.png' });
 

@@ -98,6 +98,11 @@
     return base && PHP.isFilled(cred) ? `${base}, ${cred}` : base;
   };
   PHP.currentProviderNames = () => uniq(PHP.providers().filter(PHP.isCurrent).map(PHP.providerName));
+  // Choices for boxes that name a provider or a place: current providers first, then past ones
+  const byCurrent = () => PHP.providers().slice().sort((a, b) => Number(PHP.isCurrent(b)) - Number(PHP.isCurrent(a)));
+  PHP.providerChoices = () => uniq(byCurrent().map(PHP.providerName));
+  PHP.officeChoices = () => uniq(byCurrent().map((p) => p.office));
+  PHP.careChoices = () => uniq(PHP.providerChoices().concat(PHP.officeChoices()));
   // Pharmacies listed under Providers, plus any already typed on a medication
   PHP.pharmacyNames = () => {
     const d = PHP.getState().data;
@@ -411,8 +416,8 @@
           { k: 'amount', label: 'How much each time', type: 'text', w: 'half', ph: 'e.g. 1 tablet' },
           { k: 'freq', label: 'How often', type: 'select', opts: FREQUENCIES, w: 'half' },
           { k: 'prnFor', label: 'Take it for', type: 'text', w: 'full', ph: 'e.g. pain, trouble sleeping', showIf: (v) => v.freq === 'As needed' },
-          { k: 'prescriber', label: 'Prescribed by', type: 'text', w: 'half', suggest: () => PHP.currentProviderNames() },
-          { k: 'pharmacy', label: 'Pharmacy', type: 'text', w: 'half', suggest: () => PHP.pharmacyNames() },
+          { k: 'prescriber', label: 'Prescribed by', type: 'text', w: 'half', choices: () => PHP.providerChoices() },
+          { k: 'pharmacy', label: 'Pharmacy', type: 'text', w: 'half', choices: () => PHP.pharmacyNames() },
           { k: 'start', label: 'Started', type: 'date', w: 'half' },
           { k: 'lastFilled', label: 'Last filled', type: 'date', w: 'half', showIf: (v) => v.current !== false },
           { k: 'refills', label: 'Refills left', type: 'number', w: 'half', showIf: (v) => v.current !== false },
@@ -451,7 +456,7 @@
         fields: [
           { k: 'name', label: 'Procedure', type: 'text', w: 'half' },
           { k: 'date', label: 'Date', type: 'date', w: 'half' },
-          { k: 'where', label: 'Hospital or surgeon', type: 'text', w: 'full' },
+          { k: 'where', label: 'Hospital or surgeon', type: 'text', w: 'full', choices: () => PHP.careChoices() },
           { k: 'notes', label: 'Notes', type: 'long', w: 'full' },
         ],
         title_: (e) => e.name,
@@ -477,7 +482,7 @@
         fields: [
           { k: 'name', label: 'Vaccine', type: 'select', opts: VACCINES, w: 'half' },
           { k: 'date', label: 'Date', type: 'date', w: 'half' },
-          { k: 'location', label: 'Administered at', type: 'text', ph: 'e.g. pharmacy or doctor\'s office', w: 'full', suggest: () => PHP.officeNames() },
+          { k: 'location', label: 'Administered at', type: 'text', ph: 'e.g. pharmacy or doctor\'s office', w: 'full', choices: () => uniq(PHP.officeChoices().concat(PHP.pharmacyNames())), suggest: () => PHP.officeNames() },
           { k: 'notes', label: 'Notes', type: 'long', w: 'full' },
         ],
         title_: (e) => PHP.ov(e, 'name'),
@@ -653,7 +658,7 @@
           { k: 'reason', label: 'Reason', type: 'text', w: 'full' },
           { k: 'date', label: 'Admitted', type: 'date', w: 'half' },
           { k: 'discharged', label: 'Discharged', type: 'date', w: 'half' },
-          { k: 'where', label: 'Hospital', type: 'text', w: 'full' },
+          { k: 'where', label: 'Hospital', type: 'text', w: 'full', choices: () => PHP.officeChoices() },
           { k: 'notes', label: 'Notes', type: 'long', w: 'full' },
         ],
         title_: (e) => e.reason,
@@ -745,7 +750,7 @@
         { k: 'glasses', label: 'Glasses or contacts', type: 'select', opts: ['No', 'Glasses', 'Contacts', 'Both'], w: 'half' },
         { k: 'rx', label: 'Prescription', type: 'text', w: 'half', showIf: (v) => !!v.glasses && v.glasses !== 'No' },
         { k: 'eyeExam', label: 'Last eye exam', type: 'date', w: 'half' },
-        { k: 'eyeDoctor', label: 'Eye doctor', type: 'text', w: 'half', suggest: () => PHP.currentProviderNames() },
+        { k: 'eyeDoctor', label: 'Eye doctor', type: 'text', w: 'half', choices: () => PHP.providerChoices() },
         { k: 'eyeConditions', label: 'Eye conditions', type: 'text', ph: 'e.g. cataracts, glaucoma', w: 'full' },
         { k: 'notes', label: 'Notes', type: 'long', w: 'full' },
       ],
@@ -773,7 +778,7 @@
       info: { what: 'Dental visits, dentures and implants.', why: 'Dental health affects nutrition and some procedures.' },
       fields: [
         { k: 'dental', label: 'Last dental visit', type: 'date', w: 'half' },
-        { k: 'dentist', label: 'Dentist', type: 'text', w: 'half', suggest: () => PHP.currentProviderNames() },
+        { k: 'dentist', label: 'Dentist', type: 'text', w: 'half', choices: () => PHP.providerChoices() },
         { k: 'dentures', label: 'Dentures or implants', type: 'select', opts: ['None', 'Partial dentures', 'Full dentures', 'Implants'], w: 'half' },
         { k: 'notes', label: 'Notes', type: 'long', w: 'full' },
       ],

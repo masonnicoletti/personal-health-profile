@@ -327,6 +327,9 @@
     }
 
     wrap.append(h('label', { for: id, text: f.label }));
+    // A text box with choices from another section (providers, offices): a dropdown when there are any
+    const choices = f.type === 'text' && f.choices ? f.choices(obj).filter(Boolean) : [];
+    if (choices.length) return pickField(f, obj, set, wrap, id, choices);
     let input;
     let other = null;
     if (f.type === 'long') {
@@ -387,6 +390,40 @@
     }
     wrap.append(input);
     if (other) wrap.append(other);
+    return wrap;
+  }
+
+  // A dropdown of names from another section, with Other to type one. The value is stored as plain text, as it
+  // was when this was a text box, so a typed name from before shows as its own choice.
+  function pickField(f, obj, set, wrap, id, list) {
+    const OTHER = '\u0000other';
+    const sel = h('select', { id });
+    const box = h('input', { type: 'text', class: 'other-input', placeholder: 'Please specify', 'aria-label': f.label + ', other' });
+    const draw = (v) => {
+      const cur = String(v || '').trim();
+      const names = cur && !list.includes(cur) ? list.concat(cur) : list;
+      sel.replaceChildren(h('option', { value: '', text: 'Choose' }), ...names.map((n) => h('option', { value: n, text: n })), h('option', { value: OTHER, text: 'Other' }));
+      sel.value = cur;
+      sel.classList.toggle('empty', !cur);
+      box.hidden = true;
+    };
+    draw(obj[f.k]);
+    sel.addEventListener('change', () => {
+      sel.classList.toggle('empty', !sel.value);
+      if (sel.value === OTHER) {
+        box.hidden = false;
+        box.value = '';
+        set('');
+        box.focus();
+        return;
+      }
+      box.hidden = true;
+      set(sel.value);
+    });
+    box.addEventListener('input', () => set(box.value));
+    trimOnLeave(box, set);
+    wrap.setVal = (v) => draw(v);
+    wrap.append(sel, box);
     return wrap;
   }
 
